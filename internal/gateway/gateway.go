@@ -414,6 +414,15 @@ func (g *Gateway) initProviders() error {
 		kp := keypool.New(name, pc, g.logger)
 		g.keyPools[name] = kp
 
+		// Initialize key pool size gauges
+		if g.metrics != nil {
+			stats := kp.Stats()
+			g.metrics.SetKeyPoolSize(name, "available", float64(stats.AvailableKeys))
+			g.metrics.SetKeyPoolSize(name, "blocked", float64(stats.BlockedKeys))
+			g.metrics.SetKeyPoolSize(name, "in_flight", float64(stats.InFlight))
+			g.metrics.SetKeyPoolSize(name, "total", float64(stats.TotalKeys))
+		}
+
 		// Create provider instance
 		var prov providers.Provider
 		var err error

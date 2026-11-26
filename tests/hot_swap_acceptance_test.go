@@ -193,6 +193,7 @@ COARENA_ENABLED=false
 
 	// Test 5: Zero providers (disable all)
 	t.Run("ZeroProviders", func(t *testing.T) {
+		// Explicitly disable ALL providers including defaults
 		newConfig := `
 WRAPPER_ENV_FILE=` + configFile + `
 HOST=127.0.0.1
@@ -206,6 +207,7 @@ NOUS_ENABLED=false
 OPENROUTER_ENABLED=false
 COARENA_ENABLED=false
 BLACKBOX_ENABLED=false
+OPENCODE_ENABLED=false
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -242,8 +244,22 @@ BLACKBOX_ENABLED=false
 			t.Errorf("Providers changed after corrupt config: %d", len(gw.Providers()))
 		}
 
-		// Restore valid config for subsequent tests (with BLACKBOX disabled)
-		restoreConfig := initialConfig + "BLACKBOX_ENABLED=false\n"
+		// Restore valid config for subsequent tests (all providers disabled)
+		restoreConfig := `
+WRAPPER_ENV_FILE=` + configFile + `
+HOST=127.0.0.1
+PORT=9900
+LOG_LEVEL=debug
+METRICS_ENABLED=false
+DATA_DIR=` + tmpDir + `
+BEARER_TOKEN=test-token
+NVIDIA_ENABLED=false
+NOUS_ENABLED=false
+OPENROUTER_ENABLED=false
+COARENA_ENABLED=false
+BLACKBOX_ENABLED=false
+OPENCODE_ENABLED=false
+`
 		if err := os.WriteFile(configFile, []byte(restoreConfig), 0644); err != nil {
 			t.Fatalf("Failed to restore config: %v", err)
 		}
