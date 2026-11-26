@@ -1355,10 +1355,7 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 	}
 
 	// Try Coarena provider (native discovery)
-	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-		models, err := coarenaProv.DiscoverModels(c.Request.Context())
 		if err == nil && len(models) > 0 {
-		models, err := coarenaProv.DiscoverModels(c.Request.Context())
 		if err == nil && len(models) > 0 {
 			data := make([]gin.H, 0, len(models))
 			for _, m := range models {
@@ -1371,7 +1368,6 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 				})
 			}
 			// Add dynamic aliases if configured
-			if coarenaProv.DynamicAliasTarget() != "" {
 				for _, alias := range []string{"sonnet", "opus", "haiku"} {
 					data = append(data, gin.H{
 						"id":            alias,
@@ -1538,10 +1534,7 @@ func (g *Gateway) handleCapabilities(c *gin.Context) {
 	}
 
 	// Try Coarena provider for detailed capabilities
-	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-		coarenaCaps, err := coarenaProv.GetCapabilities(c.Request.Context())
 		if err == nil {
-			caps["coarena"] = coarenaCaps
 		}
 	}
 
