@@ -16,6 +16,7 @@ import (
 	"github.com/smahud/wrappers-go/internal/gateway"
 	"github.com/smahud/wrappers-go/internal/keypool"
 	"github.com/smahud/wrappers-go/internal/providers"
+	"github.com/smahud/wrappers-go/internal/registry"
 )
 
 // TestActiveProductionAcceptance runs the active production acceptance scenarios
@@ -31,6 +32,17 @@ func TestActiveProductionAcceptance(t *testing.T) {
 		LogLevel:       "debug",
 		MetricsEnabled: false,
 		DataDir:        t.TempDir(),
+		BearerToken:    "test-token", // Required for auth in tests
+		Providers: map[string]*config.ProviderConfig{
+			"nvidia": {
+				Enabled: true,
+				APIKeys: []string{"test-nvidia-key"},
+			},
+			"nous": {
+				Enabled: true,
+				APIKeys: []string{"test-nous-key"},
+			},
+		},
 	}
 
 	// Create mock providers that simulate upstream behavior
@@ -45,10 +57,56 @@ func TestActiveProductionAcceptance(t *testing.T) {
 	}
 	defer gw.Close()
 
+	// Register test models in the registry for routing
+	ctx := context.Background()
+	gw.Registry().AddOrUpdateModel(ctx, &registry.Model{
+		CanonicalID: "gpt-4",
+		Provider:    "nvidia",
+		UpstreamID:  "gpt-4",
+		Metadata:    map[string]interface{}{"type": "chat"},
+	})
+	gw.Registry().AddOrUpdateModel(ctx, &registry.Model{
+		CanonicalID: "claude-3-opus",
+		Provider:    "nous",
+		UpstreamID:  "claude-3-opus",
+		Metadata:    map[string]interface{}{"type": "chat"},
+	})
+	gw.Registry().AddOrUpdateModel(ctx, &registry.Model{
+		CanonicalID: "text-embedding-3-small",
+		Provider:    "nvidia",
+		UpstreamID:  "text-embedding-3-small",
+		Metadata:    map[string]interface{}{"type": "embeddings"},
+	})
+	// Error handling test models
+	gw.Registry().AddOrUpdateModel(ctx, &registry.Model{
+		CanonicalID: "invalid-model",
+		Provider:    "nvidia",
+		UpstreamID:  "invalid-model",
+		Metadata:    map[string]interface{}{},
+	})
+	gw.Registry().AddOrUpdateModel(ctx, &registry.Model{
+		CanonicalID: "rate-limited-model",
+		Provider:    "nvidia",
+		UpstreamID:  "rate-limited-model",
+		Metadata:    map[string]interface{}{},
+	})
+	gw.Registry().AddOrUpdateModel(ctx, &registry.Model{
+		CanonicalID: "error-model",
+		Provider:    "nvidia",
+		UpstreamID:  "error-model",
+		Metadata:    map[string]interface{}{},
+	})
+	gw.Registry().AddOrUpdateModel(ctx, &registry.Model{
+		CanonicalID: "stream-error-model",
+		Provider:    "nvidia",
+		UpstreamID:  "stream-error-model",
+		Metadata:    map[string]interface{}{},
+	})
+
 	// Start discovery
-	ctx, cancel := context.WithCancel(context.Background())
+	cancelCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	gw.StartDiscovery(ctx)
+	gw.StartDiscovery(cancelCtx)
 
 	router := gw.Router()
 	server := httptest.NewServer(router)

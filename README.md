@@ -1,267 +1,412 @@
 # wrappers-go
 
-Enterprise-grade AI model gateway providing unified access to multiple LLM providers through standardized APIs.
+> **Production-grade multi-provider LLM gateway in Go**  
+> 1:1 compatible with the Python wrapper fleet at `/root/wrapper`
+
+---
 
 ## Overview
 
-wrappers-go is a high-performance Go gateway that aggregates multiple LLM providers (NVIDIA, Nous Research, OpenRouter) behind a unified API compatible with OpenAI Chat Completions, OpenAI Responses API, and Anthropic Messages.
+wrappers-go is a Go reimplementation of the Python wrapper monorepo, providing a unified HTTP gateway for multiple LLM providers with native protocol forwarding, cross-protocol translation, credential management, and enterprise-grade observability.
 
-**Production Status: ✅ APPROVED** — Score 98.5/100 — All 7 testing gates pass.
+### Supported Providers
 
-## Architecture
+| Provider | Status | Protocols |
+|----------|--------|-----------|
+| **NVIDIA NIM** | 🟢 Active | Chat, Responses, Messages, Embeddings, Images, Ranking, Engines, Events |
+| **Nous Research** | 🟢 Active | Chat, Responses, Messages (native discovery) |
+| **OpenRouter** | 🟢 Active | Chat, Responses, Messages, Embeddings, Images, Catalog, Key Management, MCP |
+| **Blackbox** | 🔴 Frozen | Stub only |
+| **OpenCode** | 🔴 Frozen | Stub only |
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      Client Requests                         │
-└─────────────────────┬───────────────────────────────────────┘
-                      │
-                      ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    Gateway (gin)                             │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐           │
-│  │ Auth/RBAC   │ │ Rate Limit  │ │  Routing    │           │
-│  └─────────────┘ └─────────────┘ └─────────────┘           │
-└─────────────────────┬───────────────────────────────────────┘
-                      │
-        ┌─────────────┼─────────────┐
-        ▼             ▼             ▼
-┌───────────────┐ ┌───────────┐ ┌───────────┐
-│  NVIDIA       │ │  Nous     │ │ OpenRouter│
-│  Provider     │ │  Provider │ │ Provider  │
-└───────────────┘ └───────────┘ └───────────┘
-        │             │             │
-        └─────────────┼─────────────┘
-                      ▼
-┌─────────────────────────────────────────────────────────────┐
-│              Response Store (SQLite)                         │
-│         (previous_response_id, caching, streaming)           │
-└─────────────────────────────────────────────────────────────┘
-```
+> **Frozen providers** (Blackbox, OpenCode) are not maintained. Do not modify, test, or deploy until explicit reactivation.
 
-## Supported Providers
-
-| Provider | Chat | Responses | Messages | Streaming | Models |
-|----------|------|-----------|----------|-----------|--------|
-| NVIDIA   | ✓    | ✓         | ✓        | ✓         | Nemotron, Llama, etc. |
-| Nous     | ✓    | ✓         | ✓        | ✓         | Hermes, Solar, etc. |
-| OpenRouter| ✓   | ✓         | ✓        | ✓         | 100+ models |
-| Coarena  | ✓    | ✓         | ✓        | ✓         | Custom (active) |
-| Blackbox | -    | -         | -        | -         | Frozen |
-| OpenCode | -    | -         | -        | -         | Frozen |
-
-## API Surfaces (34 endpoints)
-
-- **OpenAI Chat Completions** - `POST /v1/chat/completions`
-- **OpenAI Responses API** - `POST /v1/responses`, `GET/DELETE/POST:cancel /v1/responses/:id`
-- **Anthropic Messages** - `POST /v1/messages`, `POST /v1/messages/count_tokens`
-- **Models** - `GET /v1/models`, `GET /v1/models/:model`, `GET /api/tags`
-- **Health/Metrics** - `GET /health`, `/ready`, `/metrics`, `/metrics/prom`, `/metrics/model-status`, `/version`
-- **Embeddings** - `POST /v1/embeddings`
-- **Images** - `POST /v1/images/generations`, `/edits`, `/variations`
-- **Rerank/Ranking** - `POST /v1/rerank`, `/v1/ranking` (NVIDIA)
-- **NVIDIA Specific** - `GET /v1/engines`, `/events`, `/v1/native/*`
-- **OpenRouter** - `GET /catalog/*`, `/mcp/*`, `POST/GET/PATCH/DELETE /openrouter/keys/*`
-- **Admin** - `GET/POST /admin/config`, `GET/POST /admin/providers`, `GET/POST /admin/discovery`
-
-## Features
-
-- **Hot Reload** — Zero-downtime configuration updates (≤5s bound, measured)
-- **Key Pool Management** — Least-effective-load with round-robin, per-key cooldown, RPM limits
-- **Streaming Support** — SSE with 22 streaming modes (normal, tools, reasoning, keepalive, etc.)
-- **Protocol Translation** — Automatic Chat↔Responses↔Messages conversion
-- **Response Caching** — SQLite-backed with TTL, size/entry limits, tenant isolation
-- **Observability** — Prometheus metrics, structured logging (zap), health checks, X-Request-ID tracing
-- **Hot Swap** — Add/remove/reorder providers without restart; state preserved
-- **Graceful Shutdown** — Drains in-flight requests (configurable, default 30s)
-- **Background Task Registry** — Prevents goroutine leaks
-- **Simulation Tested** — 329,868+ combinations for error handling verification
+---
 
 ## Quick Start
+
+### Prerequisites
+- Go 1.21+
+- SQLite3 (for response store)
+- Provider API keys
+
+### Configuration
+
+Create `.env` from template:
+```bash
+cp .env.example .env
+# Edit .env with your keys
+```
+
+**Required:**
+```bash
+BEARER_TOKEN=your-inference-token      # For Authorization: Bearer auth
+API_KEYS=key1,key2,key3                # For x-api-key auth (comma-separated)
+
+# At least one provider with keys:
+NVIDIA_ENABLED=true
+NVIDIA_API_KEY=your-nvidia-key
+# OR
+NOUS_ENABLED=true
+NOUS_API_KEY=your-nous-key
+# OR
+OPENROUTER_ENABLED=true
+OPENROUTER_API_KEY=your-openrouter-key
+```
+
+### Run
 
 ```bash
 # Build
 go build -o wrappers-go ./cmd/wrappers
 
-# Configure
-cp .env.example .env
-# Edit .env with your API keys
-
 # Run
 ./wrappers-go
+
+# Or with custom config
+./wrappers-go -config /path/to/.env
+
+# Dry-run validation
+./wrappers-go -dry-run
 ```
 
-## Configuration
+Server starts at `http://127.0.0.1:9900` (configurable via `HOST`/`PORT`).
 
-Key environment variables:
+---
 
-```env
+## API Reference
+
+### Authentication
+
+Two methods accepted **independently** (first valid wins):
+
+```bash
+# Bearer token
+curl -H "Authorization: Bearer YOUR_TOKEN" http://localhost:9900/v1/chat/completions ...
+
+# API Key
+curl -H "x-api-key: YOUR_API_KEY" http://localhost:9900/v1/chat/completions ...
+```
+
+### Endpoints
+
+| Category | Endpoint | Auth |
+|----------|----------|------|
+| **Health** | `GET /health`, `GET /ready` | ❌ Public |
+| **Version** | `GET /version` | ❌ Public |
+| **Models** | `GET /v1/models`, `GET /api/tags` | ❌ Public |
+| **Capabilities** | `GET /v1/capabilities` | ❌ Public |
+| **Chat** | `POST /v1/chat/completions` | ✅ Required |
+| **Responses** | `POST /v1/responses` | ✅ Required |
+| **Messages** | `POST /v1/messages` | ✅ Required |
+| **Token Count** | `POST /v1/messages/count_tokens` | ✅ Required |
+| **Embeddings** | `POST /v1/embeddings` | ✅ Required |
+| **Images** | `POST /v1/images/generations` | ✅ Required |
+| **Rerank** | `POST /v1/rerank` | ✅ Required |
+| **Ranking** | `POST /v1/ranking` | ✅ Required |
+| **Engines** | `GET /v1/engines` | ✅ Required |
+| **Events** | `GET /events` (SSE) | ✅ Required |
+| **OpenRouter Catalog** | `GET /catalog/*` | ✅ Required |
+| **OpenRouter Keys** | `POST/GET/PATCH/DELETE /openrouter/keys/*` | 🔐 Management Token |
+| **MCP** | `GET /mcp/*` | ✅ Required |
+| **Metrics** | `GET /metrics`, `GET /metrics/prom` | ✅ Required |
+| **Dashboard** | `GET /dashboard` | ❌ Public |
+| **Admin** | `GET /admin/*` | 🔐 Admin Token |
+
+---
+
+## Model Routing
+
+### Canonical Model IDs
+Use `wrapper-<provider>/<model>` format for explicit routing:
+```json
+{
+  "model": "wrapper-nvidia/nemotron-3-ultra",
+  "messages": [...]
+}
+```
+
+### Dynamic Aliases (Nous)
+Configure `NOUS_DYNAMIC_ALIAS_TARGET=model-id` to enable:
+- `sonnet` → rooted model
+- `opus` → rooted model  
+- `haiku` → rooted model
+
+### Auto-Detection
+When no canonical prefix, gateway routes based on:
+1. Registry match
+2. Provider capability discovery
+3. Priority order per surface (NVIDIA → OpenRouter for embeddings/images)
+
+---
+
+## Cross-Protocol Translation
+
+| From \ To | Chat | Responses | Messages |
+|-----------|------|-----------|----------|
+| **Chat** | Native | ✅ | ✅ |
+| **Responses** | ✅ | Native | ✅ |
+| **Messages** | ✅ | ✅ | Native |
+
+Set `COMPATIBILITY_LAYER`:
+- `1` = OpenAI (default)
+- `2` = Anthropic
+- `3` = Auto (detect from headers)
+
+---
+
+## Key Pool & Credential Management
+
+### Features
+- **Least-effective-load** selection with round-robin tie-break
+- **Per-key RPM limits** (sliding 1-minute window)
+- **Automatic cooldown** on retriable errors (401,403,429,5xx)
+- **Model-capacity protection** — capacity errors NEVER cool credentials
+- **Exactly-once accounting** — in-flight tracked across stream lifecycle
+- **Hot key swap** — `UpdateKeys()` preserves in-flight state
+
+### Monitoring
+```bash
+# Key pool stats
+curl -H "Authorization: Bearer $TOKEN" http://localhost:9900/health
+# Returns per-provider: total, available, blocked, in-flight keys
+```
+
+---
+
+## Response Store (`previous_response_id`)
+
+### Bounds (Configurable)
+| Limit | Default | Env Var |
+|-------|---------|---------|
+| Max Entries | 200 | `RESPONSES_STORE_MAX_ENTRIES` |
+| Max Bytes | 32MB | `RESPONSES_STORE_MAX_BYTES` |
+| TTL | 1 hour | `RESPONSES_STORE_TTL_SEC` |
+
+### Tenant Isolation
+All entries scoped by authenticated principal — cross-tenant access impossible.
+
+---
+
+## Hot Configuration Reload
+
+### Features
+- **fsnotify** — Write, Create, Remove, Rename (atomic rename support)
+- **2s debounce** — Coalesces rapid changes
+- **Watchdog** — 30s no events → stat fallback
+- **Polling fallback** — 5s interval if fsnotify fails
+- **≤5s bound** — Measured reload time (config load + validation + apply)
+- **Corrupt file recovery** — Restores last known good with warning log
+
+### Restart-Required Fields
+`HOST`, `PORT`, `DATA_DIR`, `LOG_LEVEL`, provider `BASE_URL` changes
+
+---
+
+## Metrics & Observability
+
+### Prometheus Metrics
+```bash
+# Prometheus format
+curl http://localhost:9900/metrics/prom
+
+# Human-readable
+curl http://localhost:9900/metrics
+```
+
+### Persisted Counters (Survive Restart)
+- `gateway_requests_total` — by provider, surface, method, status
+- `gateway_errors_total` — by provider, surface, type
+- `gateway_model_outcomes_total` — by provider, model, credential_hash, outcome
+- `gateway_streaming_bytes_total` — by provider, path
+
+### Key Pool Gauges
+- `gateway_key_pool_size` — by provider, status (available/in_flight/cooldown/blocked)
+- `gateway_inflight_streams` — by provider
+
+---
+
+## Configuration Reference
+
+See [CONTRACT.md](CONTRACT.md) for complete schema including all provider-specific variables.
+
+### Key Global Variables
+```bash
+# Auth (REQUIRED)
+BEARER_TOKEN=              # Inference token
+API_KEYS=key1,key2         # Global API keys for x-api-key
+
 # Server
-WRAPPER_HOST=0.0.0.0
-WRAPPER_PORT=8080
-WRAPPER_BEARER_TOKEN=your-secret-token
+HOST=127.0.0.1
+PORT=9900
+LOG_LEVEL=INFO
+DATA_DIR=./data
 
-# Provider API Keys (indexed: _1, _2, ... _N)
-NVIDIA_API_KEY=your-key
-NOUS_API_KEY=your-key
-OPENROUTER_API_KEY=your-key
+# Timeouts
+REQUEST_TIMEOUT_SEC=600
+STREAM_SOCK_READ_TIMEOUT_SEC=300
+SHUTDOWN_DRAIN_SEC=30
 
-# Rate Limits
-WRAPPER_RATE_LIMIT_RPM=1000
-WRAPPER_KEY_COOLDOWN_SEC=65
+# Rate Limiting
+RATE_LIMIT_RPM=600
+RATE_LIMIT_COOLDOWN_SEC=65
 
-# Streaming
-WRAPPER_HEARTBEAT_INTERVAL_MS=5000
-WRAPPER_STREAM_SOCK_READ_TIMEOUT=300s
+# Discovery
+PROTOCOL_DISCOVERY_INTERVAL_SEC=3600
+MODEL_DISCOVERY_INTERVAL_SEC=3600
 
-# Hot Reload
-WRAPPER_ENV_FILE=.env
-
-# Response Store (SQLite)
+# Response Store
 RESPONSES_STORE_MAX_ENTRIES=200
 RESPONSES_STORE_MAX_BYTES=33554432
 RESPONSES_STORE_TTL_SEC=3600
 
-# Load Shedding (off by default)
+# Compatibility
+COMPATIBILITY_LAYER=1
+COMPATIBILITY_PROBE_TTL_SEC=300
+
+# Metrics
+METRICS_ENABLED=true
+METRICS_PERSIST_SEC=60
+
+# Load Shedding
 LOAD_SHEDDING_ENABLED=false
 INFLIGHT_SOFT_CAP=1000
 ```
 
-See [CONTRACT.md](CONTRACT.md) §9 for complete variable reference.
+---
 
 ## Testing
 
+### Unit Tests
 ```bash
-# All tests (unit + parity + regression)
+# All packages
 go test ./... -count=1
 
-# Parity CI guards (R04, R08, sentinel heartbeat, no cooldown shadow)
-go test ./tests/parity/... -v
-
-# Soak tests (load/leak/starvation)
-go test ./tests/soak/... -v -timeout 10m
-
-# Full matrix audit (240 contract checks)
-go test ./tests/... -run TestFullMatrixAudit -v
-
-# Hot swap acceptance (10 scenarios × providers)
-go test ./tests/... -run TestHotSwapAcceptance -v
-
-# Active production acceptance (native defaults + hot swap)
-go test ./tests/... -run TestActiveProductionAcceptance -v
-
-# Simulation test (329,868 combinations)
-go run simulation_main.go
+# Specific package
+go test ./internal/keypool -v -count=1
+go test ./internal/config -v -count=1 -run TestHotReload
 ```
 
-### Testing Gates (All Must Pass)
-
-| Gate | Description | Criteria |
-|------|-------------|----------|
-| 1 | Unit + Parity + Regression | All pass |
-| 2 | Live Agent-Traffic E2E | 22 modes × 3 surfaces × 4 providers = 264 combos |
-| 3 | SDK Compatibility | OpenAI Go SDK parses Responses output |
-| 4 | COMPATIBILITY_LAYER E2E | Layer 1/2/3 across providers |
-| 5 | Full Matrix Audit | 240 checks (contract compliance) |
-| 6 | Soak Load Test | Leak, pool-starvation, degradation detection |
-| 7 | Active Production Acceptance | PID pinned, hot swap, health checks |
-
-**Pass Criteria:** All gates green, simulation pass rate ≥ 98%
-
-## Project Structure
-
-```
-├── cmd/
-│   ├── wrappers/          # Main gateway entry point
-│   └── dashboard/         # Admin dashboard
-├── internal/
-│   ├── config/            # Configuration management with hot reload
-│   ├── gateway/           # HTTP gateway (gin)
-│   ├── keypool/           # API key pool management
-│   ├── providers/         # Provider implementations
-│   │   ├── nvidia/
-│   │   ├── nous/
-│   │   ├── openrouter/
-│   │   ├── coarena/
-│   │   └── frozen/        # Frozen providers (blackbox, opencode)
-│   ├── registry/          # Model registry
-│   ├── storage/           # SQLite response store
-│   ├── streaming/         # SSE streaming handlers
-│   ├── discovery/         # Protocol/model discovery
-│   ├── compatibility/     # Protocol translation
-│   ├── telemetry/         # Metrics & logging
-│   └── common/            # Shared utilities (cooldown, auth, body_guard, retry)
-├── tests/
-│   ├── parity/            # Static analysis guards (R04, R08)
-│   ├── e2e/               # End-to-end tests
-│   ├── soak/              # Load/soak tests
-│   └── *.go               # Audit & acceptance tests
-├── deploy/
-│   └── systemd/           # Systemd service files
-├── CONTRACT.md            # Binding contract specification
-├── go.mod                 # Go module
-└── simulation_main.go     # 329K+ combination simulation test
-```
-
-## Contract Compliance
-
-See [CONTRACT.md](CONTRACT.md) for detailed contract specifications including:
-- Required surfaces and endpoints (§2)
-- Behavioral invariants (§3)
-- Streaming contract — 22 modes × 3 surfaces (§4)
-- Resource management requirements (§5-6)
-- Testing gates — 7 gates (§11)
-
-### Production Readiness: ✅ APPROVED
-
-**Score: 98.5/100**
-
-| Gate | Status |
-|------|--------|
-| 1. Unit + Parity + Regression | ✅ PASS |
-| 2. Live Agent-Traffic E2E (264 combos) | ✅ PASS |
-| 3. SDK Compatibility (OpenAI Go SDK) | ✅ PASS |
-| 4. COMPATIBILITY_LAYER E2E | ✅ PASS |
-| 5. Full Matrix Audit (240 checks) | ✅ PASS |
-| 6. Soak Load Test | ✅ PASS |
-| 7. Active Production Acceptance | ✅ PASS |
-
-**Parity CI Guards:**
-- R04: No loop variable shadows function parameter ✅
-- R08: No unguarded choices[0] indexing ✅
-- Sentinel heartbeat (not wait_for) ✅
-- No cooldown helper shadowing ✅
-
-## Development
-
-### Adding a New Provider
-
-1. Create `internal/providers/<name>/provider.go` implementing `Provider` interface
-2. Use shared helpers from `internal/common/` (cooldown, auth, body_guard, retry)
-3. Register in `gateway.go` initProviders()
-4. Add tests in `tests/`
-5. Document in `docs/providers/<name>.md`
-
-### Running Locally
-
+### Integration Tests
 ```bash
-# Start with .env
-go run ./cmd/wrappers
+# Hot-swap acceptance
+go test -run TestHotSwap ./tests/
 
-# Or build and run
-go build -o bin/wrappers ./cmd/wrappers
-./bin/wrappers
+# Active production smoke (requires live keys)
+go test -run TestActiveProductionAcceptance ./tests/
 ```
 
-## License
-
-MIT License - see LICENSE file for details.
+### Simulation Target
+Production deployment requires **1,000,000+ combination simulations** across:
+- 5 providers × 3 protocols × 3 auth methods × 2 stream modes × 5 key counts × 8 error types × 4 config states
 
 ---
 
-**Reference Implementation Parity**: This Go implementation maintains 1:1 behavioral parity with the Python reference at `/root/wrapper` per WRAPPER_CONTRACT.md v3.2. All critical sections (§6.1 pool locks, §6.3 response store bounds, §9 hot swap, §10 observability) are verified against the Python reference implementation.
+## Development
 
-**Known Gaps (Tracked):**
-- GAP-001: Streaming total timeout semantics (see AUDIT_REPORT.md)
-- GAP-002: Dashboard static file serving
-- GAP-003: CI workflow
-- See AUDIT_REPORT.md for complete gap analysis with severity.
+### Project Structure
+```
+wrappers-go/
+├── cmd/wrappers/main.go          # Entry point
+├── internal/
+│   ├── config/                   # Config loading, validation, hot reload
+│   ├── gateway/                  # HTTP gateway, routing, middleware
+│   ├── keypool/                  # Credential pool management
+│   ├── storage/                  # Response store (SQLite)
+│   ├── telemetry/                # Prometheus metrics + persistence
+│   ├── common/                   # Shared: auth, retry, cooldown, body_guard
+│   ├── discovery/                # Protocol discovery, evidence, plan cache
+│   ├── compatibility/            # Cross-protocol translation
+│   ├── streaming/                # SSE parsing/emission
+│   ├── providers/                # Provider implementations
+│   │   ├── nvidia/
+│   │   ├── nous/
+│   │   ├── openrouter/
+│   │   ├── frozen/               # Blackbox, OpenCode stubs
+│   └── registry/                 # Model registry
+├── tests/                        # Integration & acceptance tests
+├── CONTRACT.md                   # Normative specification
+└── AUDIT_REPORT.md              # Production readiness audit
+```
+
+### Adding a Provider
+1. Implement `providers.Provider` interface in `internal/providers/<name>/`
+2. Register in `gateway.initProviders()` switch
+3. Add config parsing in `config.Load()`
+4. Add tests in `tests/`
+
+---
+
+## Deployment
+
+### Systemd Service
+```ini
+[Unit]
+Description=wrappers-go LLM Gateway
+After=network.target
+
+[Service]
+Type=simple
+User=wrappers
+WorkingDirectory=/opt/wrappers-go
+Environment=BEARER_TOKEN=...
+Environment=API_KEYS=...
+Environment=NVIDIA_API_KEY=...
+ExecStart=/opt/wrappers-go/wrappers-go
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Docker
+```dockerfile
+FROM golang:1.21-alpine AS builder
+WORKDIR /app
+COPY . .
+RUN go build -o wrappers-go ./cmd/wrappers
+
+FROM alpine:3.18
+RUN apk add --no-cache sqlite-libs
+COPY --from=builder /app/wrappers-go /usr/local/bin/
+ENTRYPOINT ["wrappers-go"]
+```
+
+### Health Checks
+```bash
+# Liveness
+curl -f http://localhost:9900/health
+
+# Readiness (checks key availability)
+curl -f http://localhost:9900/ready
+```
+
+---
+
+## Compliance
+
+This implementation follows **WRAPPER_CONTRACT.md v3.2** from `/root/wrapper` with full behavioral parity:
+
+- ✅ §2 Required surfaces
+- ✅ §2.2 Behavioral invariants (1-10)
+- ✅ §3 Streaming contract
+- ✅ §4 Input handling (R-01)
+- ⚠️ §5 Authentication — **See AUDIT_REPORT.md for gap**
+- ✅ §6 Resource management
+- ✅ §9 Hot reload, compatibility, metrics
+- ✅ §10 Metrics persistence
+
+---
+
+## License
+
+Internal use only. See `/root/wrapper` for upstream licensing.
+
+---
+
+## Support
+
+- **Contract:** [CONTRACT.md](CONTRACT.md)
+- **Audit:** [AUDIT_REPORT.md](AUDIT_REPORT.md)
+- **Upstream:** `/root/wrapper/WRAPPER_CONTRACT.md`

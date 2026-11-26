@@ -449,9 +449,11 @@ func (m *Manager) refreshModelCatalogs(ctx context.Context) {
 }
 
 func (m *Manager) refreshProvider(ctx context.Context, provider string, pc *config.ProviderConfig) {
+	m.logger.Info("Refreshing provider after invalidation", zap.String("provider", provider))
 	// Check if we have keys to use for discovery
 	kp, ok := m.keyPools[provider]
 	if !ok || kp.Stats().AvailableKeys == 0 {
+		m.logger.Warn("No keys available for provider", zap.String("provider", provider))
 		m.recordCapability(provider, "chat", "", "", CapabilityUnavailable, Evidence{
 			Source:     "cache",
 			Scope:      "provider",
@@ -462,6 +464,7 @@ func (m *Manager) refreshProvider(ctx context.Context, provider string, pc *conf
 		}, m.generation)
 		return
 	}
+	m.logger.Info("Keys available for provider", zap.String("provider", provider), zap.Int("available", kp.Stats().AvailableKeys))
 
 	// Acquire a key for discovery
 	key, release, err := kp.Acquire(ctx)
@@ -801,7 +804,14 @@ func (m *Manager) InvalidateProvider(provider string) {
 		m.persistence.InvalidatePlansByConfigChange(ctx, provider, "", "")
 	}
 
-	// Phase 3: Recompile plans (without lock - compilePlans acquires its own)
+	// Phase 3: Re-discover the invalidated provider to repopulate capabilities
+	ctx := context.Background()
+	cfg := m.config.Snapshot()
+	if pc, ok := cfg.Providers[provider]; ok && pc.Enabled {
+		m.refreshProvider(ctx, provider, pc)
+	}
+
+	// Phase 4: Recompile plans (without lock - compilePlans acquires its own)
 	m.compilePlans()
 
 	m.logger.Info("Invalidated provider capabilities", zap.String("provider", provider), zap.Int64("generation", gen))
@@ -949,6 +959,18 @@ func (m *Manager) compileProviderPlans(provider, clientProtocol string, pc *conf
 		bestMode = "native"
 		bestConverter = ""
 		bestPath = "/" + clientProtocol
+	} else if nativeCap == nil && m.isKnownProvider(provider) {
+		// No evidence yet, but provider is known to support this protocol natively
+		// Check if clientProtocol is in the hardcoded supported list
+		for _, proto := range supportedProtocols {
+			if proto == clientProtocol {
+				bestUpstream = clientProtocol
+				bestMode = "native"
+				bestConverter = ""
+				bestPath = "/" + clientProtocol
+				break
+			}
+		}
 	} else {
 		// Native not supported - check special fallbacks FIRST (before other translations)
 

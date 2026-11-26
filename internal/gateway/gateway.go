@@ -425,6 +425,8 @@ func (g *Gateway) initProviders() error {
 			prov = frozen.NewFrozenProvider("blackbox", g.logger)
 		case "opencode":
 			prov = frozen.NewFrozenProvider("opencode", g.logger)
+		case "coarena":
+			prov = frozen.NewFrozenProvider("coarena", g.logger)
 		default:
 			return fmt.Errorf("unknown provider: %s", name)
 		}
@@ -737,6 +739,8 @@ func (g *Gateway) onConfigReload(newCfg *config.Config) error {
 					prov = frozen.NewFrozenProvider("blackbox", g.logger)
 				case "opencode":
 					prov = frozen.NewFrozenProvider("opencode", g.logger)
+				case "coarena":
+					prov = frozen.NewFrozenProvider("coarena", g.logger)
 				default:
 					g.logger.Warn("Unknown provider in config", zap.String("provider", name))
 					continue
