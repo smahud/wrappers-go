@@ -29,12 +29,12 @@ func TestFullMatrixAudit(t *testing.T) {
 		Host:           "127.0.0.1",
 		Port:           0,
 		LogLevel:       "debug",
-		MetricsEnabled: false,
+		MetricsEnabled: true,
 		DataDir:        t.TempDir(),
 	}
 
 	logger := telemetry.NewLogger("debug")
-	metrics := telemetry.NewMetrics(false, cfg.DataDir, 60)
+	metrics := telemetry.NewMetrics(true, cfg.DataDir, 60)
 
 	gw, err := gateway.New(cfg, logger, metrics)
 	if err != nil {
