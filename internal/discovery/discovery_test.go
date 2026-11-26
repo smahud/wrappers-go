@@ -831,14 +831,21 @@ func TestAtomicPlanSnapshots(t *testing.T) {
 
 	// Get plans before invalidation
 	planBefore := mgr.GetPlan("provider", "chat", "", "")
+	if planBefore == nil {
+		t.Fatal("Expected plan before invalidation, got nil")
+	}
 	genBefore := planBefore.Generation
 
 	// Invalidate and recompile
 	mgr.InvalidateProvider("provider")
-	time.Sleep(100 * time.Millisecond)
+	// Wait for recompilation - compilePlans is synchronous but we need to ensure it completes
+	time.Sleep(500 * time.Millisecond)
 
 	// Get plans after invalidation
 	planAfter := mgr.GetPlan("provider", "chat", "", "")
+	if planAfter == nil {
+		t.Fatal("Expected plan after invalidation, got nil")
+	}
 	genAfter := planAfter.Generation
 
 	if genAfter <= genBefore {
