@@ -93,13 +93,15 @@ func labelsToString(labels prometheus.Labels) string {
 
 // MetricsSnapshot represents a serializable snapshot of metrics
 type MetricsSnapshot struct {
-	Timestamp    int64                  `json:"timestamp"`
-	Requests     map[string]float64     `json:"requests_total"`
-	Errors       map[string]float64     `json:"errors_total"`
-	ModelOuts    map[string]float64     `json:"model_outcomes_total"`
-	StreamBytes  map[string]float64     `json:"streaming_bytes_total"`
-	StreamDur    map[string]float64     `json:"streaming_duration_seconds_sum"`
-	StreamDurCnt map[string]float64     `json:"streaming_duration_seconds_count"`
+	Timestamp        int64                  `json:"timestamp"`
+	Requests         map[string]float64     `json:"requests_total"`
+	Errors           map[string]float64     `json:"errors_total"`
+	ModelOuts        map[string]float64     `json:"model_outcomes_total"`
+	StreamBytes      map[string]float64     `json:"streaming_bytes_total"`
+	StreamDur        map[string]float64     `json:"streaming_duration_seconds_sum"`
+	StreamDurCnt     map[string]float64     `json:"streaming_duration_seconds_count"`
+	Translations     map[string]float64     `json:"translations_total"`
+	ResponseStoreOps map[string]float64     `json:"response_store_ops_total"`
 }
 
 // Metrics holds all Prometheus metrics
@@ -115,20 +117,24 @@ type Metrics struct {
 	persistWG    sync.WaitGroup
 
 	// Persisted counter trackers (for counter values that survive restart)
-	requestsTracker    *persistedCounterTracker
-	errorsTracker      *persistedCounterTracker
-	modelOutsTracker   *persistedCounterTracker
-	streamBytesTracker *persistedCounterTracker
+	requestsTracker        *persistedCounterTracker
+	errorsTracker          *persistedCounterTracker
+	modelOutsTracker       *persistedCounterTracker
+	streamBytesTracker     *persistedCounterTracker
+	translationTracker     *persistedCounterTracker
+	responseStoreTracker   *persistedCounterTracker
 
 	// Counters
-	RequestsTotal    *prometheus.CounterVec
-	RequestDuration  *prometheus.HistogramVec
-	InFlightStreams  *prometheus.GaugeVec
-	KeyPoolSize      *prometheus.GaugeVec
-	DiscoveryTotal   *prometheus.CounterVec
-	PlanCacheHits    *prometheus.CounterVec
-	PlanCacheMisses  *prometheus.CounterVec
-	ErrorsTotal      *prometheus.CounterVec
+	RequestsTotal         *prometheus.CounterVec
+	RequestDuration       *prometheus.HistogramVec
+	InFlightStreams       *prometheus.GaugeVec
+	KeyPoolSize           *prometheus.GaugeVec
+	DiscoveryTotal        *prometheus.CounterVec
+	PlanCacheHits         *prometheus.CounterVec
+	PlanCacheMisses       *prometheus.CounterVec
+	ErrorsTotal           *prometheus.CounterVec
+	TranslationTotal      *prometheus.CounterVec
+	ResponseStoreOpsTotal *prometheus.CounterVec
 
 	// Custom metrics
 	ModelOutcomes        *prometheus.CounterVec
@@ -214,11 +220,23 @@ func NewMetrics(enabled bool, dataDir string, persistSec int) *Metrics {
 		Buckets: prometheus.DefBuckets,
 	}, []string{"provider", "path"})
 
+	m.TranslationTotal = promauto.With(registry).NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_translation_total",
+		Help: "Total number of translations performed",
+	}, []string{"provider", "from", "to", "status"})
+
+	m.ResponseStoreOpsTotal = promauto.With(registry).NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_response_store_ops_total",
+		Help: "Response store operations",
+	}, []string{"operation", "status"})
+
 	// Initialize persisted counter trackers (for counter values that survive restart)
 	m.requestsTracker = newPersistedCounterTracker(m.RequestsTotal)
 	m.errorsTracker = newPersistedCounterTracker(m.ErrorsTotal)
 	m.modelOutsTracker = newPersistedCounterTracker(m.ModelOutcomes)
 	m.streamBytesTracker = newPersistedCounterTracker(m.StreamingBytesTotal)
+	m.translationTracker = newPersistedCounterTracker(m.TranslationTotal)
+	m.responseStoreTracker = newPersistedCounterTracker(m.ResponseStoreOpsTotal)
 
 	// Start persistence ticker
 	m.startPersistence()
