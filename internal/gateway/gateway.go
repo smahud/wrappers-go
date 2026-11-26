@@ -1503,14 +1503,6 @@ func (g *Gateway) handleAPITags(c *gin.Context) {
 			return
 		}
 	}
-
-	// Try Coarena provider for Ollama-compatible tags
-		if err == nil {
-			c.JSON(http.StatusOK, tags)
-			return
-		}
-	}
-
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
 	tags := make([]gin.H, 0, len(models))
