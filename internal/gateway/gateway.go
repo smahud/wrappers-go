@@ -1538,7 +1538,10 @@ func (g *Gateway) handleCapabilities(c *gin.Context) {
 	}
 
 	// Try Coarena provider for detailed capabilities
+	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
+		coarenaCaps, err := coarenaProv.GetCapabilities(c.Request.Context())
 		if err == nil {
+			caps["coarena"] = coarenaCaps
 		}
 	}
 
