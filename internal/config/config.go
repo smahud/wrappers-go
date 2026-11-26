@@ -445,10 +445,17 @@ func (c *Config) SetLogger(logger *zap.Logger) {
 // - Measured reload bound ≤ 5s
 // - Corrupt file → last known good with visible status
 func (c *Config) WatchForChanges(onReload func(*Config) error) error {
+	// Skip if dotenv loading is disabled (e.g., in tests)
+	if c.SkipDotEnv {
+		return nil
+	}
+
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		// Fallback to polling if watcher creation fails
-		c.logger.Warn("fsnotify watcher creation failed, falling back to polling", zap.Error(err))
+		if c.logger != nil {
+			c.logger.Warn("fsnotify watcher creation failed, falling back to polling", zap.Error(err))
+		}
 		return c.startPollingFallback(onReload)
 	}
 
@@ -553,7 +560,9 @@ func (c *Config) startPollingFallback(onReload func(*Config) error) error {
 		for range ticker.C {
 			info, err := os.Stat(c.envPath)
 			if err != nil {
-				c.logger.Debug("Polling: config file not accessible", zap.Error(err))
+				if c.logger != nil {
+					c.logger.Debug("Polling: config file not accessible", zap.Error(err))
+				}
 				continue
 			}
 			if info.ModTime().After(lastModTime) {
