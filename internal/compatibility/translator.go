@@ -1226,6 +1226,7 @@ func (h *HeartbeatEmitter) Start() {
 		return
 	}
 	h.active = true
+	h.lastEmit = time.Now() // Initialize lastEmit to now
 	h.mu.Unlock()
 
 	go func() {
@@ -1235,15 +1236,9 @@ func (h *HeartbeatEmitter) Start() {
 		for {
 			select {
 			case <-ticker.C:
-				h.mu.Lock()
-				if !h.active {
-					h.mu.Unlock()
-					return
-				}
-				// Only emit at clean line boundaries - we assume caller ensures this
-				// by calling MaybeEmit between events
-				h.lastEmit = time.Now()
-				h.mu.Unlock()
+				// Ticker fires - we don't update lastEmit here
+				// MaybeEmit will check if enough time has passed since last event
+				// and emit if needed
 			case <-h.stopCh:
 				return
 			}
