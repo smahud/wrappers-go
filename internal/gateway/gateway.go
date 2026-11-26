@@ -2807,9 +2807,7 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	var priority []string
 	switch clientProtocol {
 	case "responses", "messages":
-		priority = []string{"nous", "nvidia", "openrouter"}
 	case "chat":
-		priority = []string{"nvidia", "openrouter", "nous"}
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2817,7 +2815,6 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	case "rerank", "ranking", "engines", "events":
 		priority = []string{"nvidia"}
 	default:
-		priority = []string{"nvidia", "openrouter", "nous"}
 	}
 	for _, name := range priority {
 		pc, ok := cfg.Providers[name]
@@ -2833,6 +2830,12 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 							plan = g.planCache.GetOrDefault("nous", clientProtocol, modelID, "")
 						}
 						return "nous", modelID, plan, nil
+					}
+				}
+			}
+			// For Coarena, check native discovery
+						if g.planCache != nil {
+						}
 					}
 				}
 			}
@@ -2867,9 +2870,7 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	var priority []string
 	switch surface {
 	case "responses", "messages":
-		priority = []string{"nous", "nvidia", "openrouter"}
 	case "chat":
-		priority = []string{"nvidia", "openrouter", "nous"}
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2877,7 +2878,6 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	case "rerank", "ranking", "engines", "events":
 		priority = []string{"nvidia"}
 	default:
-		priority = []string{"nvidia", "openrouter", "nous"}
 	}
 
 	for _, name := range priority {
@@ -4985,6 +4985,9 @@ func (g *Gateway) handleProviderError(c *gin.Context, provider string, err error
 		return
 	}
 	if pe, ok := err.(*openrouter.ProviderError); ok {
+		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
+		return
+	}
 		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
 		return
 	}
