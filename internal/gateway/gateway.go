@@ -2836,7 +2836,6 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 				return name, modelID, plan, nil
 			}
 		}
-	}
 
 	// Default to first available provider with keys
 	for name, kp := range g.keyPools {

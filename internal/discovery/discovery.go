@@ -1054,8 +1054,6 @@ func (m *Manager) getSupportedProtocols(provider string) []string {
 }
 
 		return protocols
-	}
-
 func (m *Manager) getCapabilityLocked(provider, protocol, model, credentialHash string) *ProtocolCapability {
 	key := capabilityKey(provider, protocol, model, credentialHash)
 	if cap, ok := m.capabilities[key]; ok {
