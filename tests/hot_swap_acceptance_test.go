@@ -24,7 +24,7 @@ func TestHotSwapAcceptance(t *testing.T) {
 	tmpDir := t.TempDir()
 	configFile := filepath.Join(tmpDir, ".env")
 
-	// Initial config
+	// Initial config - explicitly disable default-enabled providers (COARENA) to avoid interference
 	initialConfig := `
 WRAPPER_ENV_FILE=` + configFile + `
 HOST=127.0.0.1
@@ -39,6 +39,7 @@ NOUS_ENABLED=true
 NOUS_API_KEY=test-key-2
 OPENROUTER_ENABLED=true
 OPENROUTER_API_KEY=test-key-3
+COARENA_ENABLED=false
 `
 	if err := os.WriteFile(configFile, []byte(initialConfig), 0644); err != nil {
 		t.Fatalf("Failed to write initial config: %v", err)
@@ -85,6 +86,7 @@ OPENROUTER_API_KEY=test-key-3
 		newConfig := initialConfig + `
 BLACKBOX_ENABLED=true
 BLACKBOX_API_KEY=test-key-4
+COARENA_ENABLED=false
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -122,6 +124,7 @@ NVIDIA_ENABLED=true
 NVIDIA_API_KEY=test-key-1
 NOUS_ENABLED=true
 NOUS_API_KEY=test-key-2
+COARENA_ENABLED=false
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -200,6 +203,7 @@ BEARER_TOKEN=test-token
 NVIDIA_ENABLED=false
 NOUS_ENABLED=false
 OPENROUTER_ENABLED=false
+COARENA_ENABLED=false
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -235,6 +239,12 @@ OPENROUTER_ENABLED=false
 		if len(gw.Providers()) != 0 {
 			t.Errorf("Providers changed after corrupt config: %d", len(gw.Providers()))
 		}
+
+		// Restore valid config for subsequent tests
+		if err := os.WriteFile(configFile, []byte(initialConfig), 0644); err != nil {
+			t.Fatalf("Failed to restore config: %v", err)
+		}
+		time.Sleep(500 * time.Millisecond)
 	})
 
 	// Test 7: Watcher events (create, rename, delete)
@@ -264,8 +274,8 @@ OPENROUTER_ENABLED=false
 
 		time.Sleep(500 * time.Millisecond)
 
-		// Should have all three providers
-		expected := []string{"nvidia", "nous", "openrouter"}
+		// Should have all four providers
+		expected := []string{"nvidia", "nous", "openrouter", "blackbox"}
 		for _, name := range expected {
 			if _, ok := gw.Providers()[name]; !ok {
 				t.Errorf("Provider %s missing after rename", name)
@@ -279,8 +289,8 @@ OPENROUTER_ENABLED=false
 
 		time.Sleep(500 * time.Millisecond)
 
-		// Should keep last known good
-		if len(gw.Providers()) != 3 {
+		// Should keep last known good (4 providers from initialConfig)
+		if len(gw.Providers()) != 4 {
 			t.Errorf("Providers changed after delete: %d", len(gw.Providers()))
 		}
 	})

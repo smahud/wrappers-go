@@ -150,7 +150,6 @@ func New(cfg *config.Config, logger *zap.Logger, metrics *telemetry.Metrics) (*G
 	router.Use(cors.Default())
 	router.Use(requestIDMiddleware())
 	router.Use(processTimeMiddleware())
-	router.Use(metricsMiddleware())
 
 	// Initialize response store config from config
 	respStoreMaxEntries := cfg.ResponsesStoreMaxEntries
@@ -238,6 +237,9 @@ func New(cfg *config.Config, logger *zap.Logger, metrics *telemetry.Metrics) (*G
 
 	// Initialize task registry for background goroutines
 	gw.taskCtx, gw.taskCancel = context.WithCancel(context.Background())
+
+	// Add metrics middleware (now that gateway exists)
+	router.Use(gw.metricsMiddleware())
 
 	// Setup routes
 	gw.setupRoutes()
