@@ -455,6 +455,9 @@ func (c *Config) WatchForChanges(onReload func(*Config) error) error {
 		// Fallback to polling if watcher creation fails
 		if c.logger != nil {
 			c.logger.Warn("fsnotify watcher creation failed, falling back to polling", zap.Error(err))
+		} else {
+			// Logger not set, still try polling fallback
+			return c.startPollingFallback(onReload)
 		}
 		return c.startPollingFallback(onReload)
 	}
@@ -480,7 +483,9 @@ func (c *Config) WatchForChanges(onReload func(*Config) error) error {
 			case event, ok := <-watcher.Events:
 				if !ok {
 					// Watcher closed, start polling fallback
-					c.logger.Warn("Config watcher closed, starting polling fallback")
+					if c.logger != nil {
+						c.logger.Warn("Config watcher closed, starting polling fallback")
+					}
 					c.startPollingFallback(onReload)
 					return
 				}
@@ -497,11 +502,15 @@ func (c *Config) WatchForChanges(onReload func(*Config) error) error {
 			case err, ok := <-watcher.Errors:
 				if !ok {
 					// Error channel closed, start polling fallback
-					c.logger.Warn("Config watcher error channel closed, starting polling fallback")
+					if c.logger != nil {
+						c.logger.Warn("Config watcher error channel closed, starting polling fallback")
+					}
 					c.startPollingFallback(onReload)
 					return
 				}
-				c.logger.Error("Config watcher error", zap.Error(err))
+				if c.logger != nil {
+					c.logger.Error("Config watcher error", zap.Error(err))
+				}
 				// On error, reset watchdog to trigger fallback sooner
 				watchdog.Reset(10 * time.Second)
 			case <-debounce.C:
@@ -514,7 +523,9 @@ func (c *Config) WatchForChanges(onReload func(*Config) error) error {
 				}
 			case <-watchdog.C:
 				// Watchdog fired - no events for 30s, check if file changed via polling
-				c.logger.Debug("Config watchdog fired, checking file via stat")
+				if c.logger != nil {
+					c.logger.Debug("Config watchdog fired, checking file via stat")
+				}
 				if info, err := os.Stat(c.envPath); err == nil {
 					if info.ModTime().After(lastEventTime) {
 						// File changed but no event received - trigger reload
