@@ -314,6 +314,9 @@ All modes in `internal/streaming/sse.go` must have parity tests:
 - [ ] **Key Pool**: Model-scoped blocks
 - [ ] **Gateway**: Retry-After parsing, transparent headers
 - [ ] **Middleware**: Graceful shutdown, header sanitization
+- [ ] **Nous Provider**: Messages/Responses endpoints call non-existent upstream endpoints (CRITICAL)
+- [ ] **Nous Provider**: No translation layer for Messages → Chat, Responses → Chat
+- [ ] **Nous Provider**: Dict-based AnthropicStreamState not integrated
 
 ### 9.2 High Priority Gaps
 - [ ] **Translations**: DSML, thinking tags, orphan repair, cache control, error norm, retry-after, header forwarding, dup [DONE]

@@ -1,168 +1,67 @@
 {
-  "feature": "Cross-protocol translation with validation",
-  "python_location": "/root/wrapper/common/translations/ + /root/wrapper/nvidia-python/src/anthropic_compat.py + /root/wrapper/nvidia-python/src/responses_compat.py",
-  "go_location": "/root/project/wrappers-go/internal/compatibility/translator.go + /root/project/wrappers-go/internal/gateway/gateway.go (handleTranslated* functions)",
+  "feature": "Nous: inlines key pool, metrics, dict-based AnthropicStreamState",
+  "python_location": "/root/wrapper/nous/src/main.py",
+  "go_location": "/root/project/wrappers-go/internal/providers/nous/nous.go",
   "comparison": {
-    "has_equivalent": true,
-    "behavior_identical": false,
-    "overall_priority": "HIGH"
-  },
-  "gaps": [
-    {
-      "area": "Think-tag stream hygiene (anti-trace contract)",
-      "python": "ThinkTagStreamFilter class with start-anchored inline thinking extraction, cross-chunk boundary marker matching, trailing stray closer stripping, reasoning_content passthrough (never marker-parsed), whitespace-only delta guarding",
-      "go": "AnthropicStreamState handles thinking blocks but lacks think-tag filtering logic. No start-anchored extraction, no cross-chunk boundary handling, no stray closer stripping, no reasoning_content passthrough handling",
-      "priority": "CRITICAL",
-      "contract_violation": "Anti-trace contract (2026-10-15 forensics) not implemented in Go. Results in thinking leakage into visible prose, mid-prose tag false triggers, trailing closer artifacts visible to clients"
-    },
-    {
-      "area": "Special token filtering",
-      "python": "_SPECIAL_TOKENS frozenset with 8 tokens (Nemotron tags, DSML markers, CJK chars) + _filter_special_tokens() function applied to reasoning deltas in stream_openai_to_anthropic",
-      "go": "No equivalent token filtering in translator or streaming state. Upstream special tokens pass through to clients",
-      "priority": "HIGH",
-      "contract_violation": "H-09 / CRIT-01 fix not ported. Nemotron reasoning tags leak into visible output"
-    },
-    {
-      "area": "Content parsing (DSML, thinking, bounded buffer)",
-      "python": "ContentTranslator class: MAX_BUFFER=1MiB, explicit error on missing delimiters, DSML tool markup extraction, implicit reasoning mode for Nemotron, code tick tracking",
-      "go": "No equivalent. Streaming translation helpers parse SSE frames directly without content-level parsing/validation",
-      "priority": "HIGH",
-      "contract_violation": "Upstream tool markup (DSML) and reasoning delimiters not validated. Buffer overrun risk on malformed upstream"
-    },
-    {
-      "area": "Header forwarding & sanitization",
-      "python": "build_forward_headers(), sanitize_header_value(), FORWARD_HEADER_ALLOWLIST, HOP_BY_HOP_HEADERS, WRAPPER_OWNED_HEADERS, LOCAL_CLIENT_HEADERS, Connection header parsing",
-      "go": "No shared header forwarding utility. Providers set headers individually without standardized allowlist/blocklist",
-      "priority": "MEDIUM",
-      "contract_violation": "Transparent proxy contract: SDK extension headers may be dropped or hop-by-hop headers forwarded"
-    },
-    {
-      "area": "Upstream error normalization",
-      "python": "normalize_upstream_error() with nested JSON unwrapping, anti-bot challenge detection, status->type mapping, empty message fallback",
-      "go": "formatUpstreamError() per-provider, no shared utility, no anti-bot detection, no nested JSON unwrapping",
-      "priority": "HIGH",
-      "contract_violation": "F1: anti-bot HTML pages leak into SDK errors; B-21: model-capacity errors misclassified as credential failures"
-    },
-    {
-      "area": "Retry-After parsing",
-      "python": "parse_retry_after() with HTTP header (seconds + RFC1123), JSON body keys, default fallback",
-      "go": "No equivalent utility",
-      "priority": "MEDIUM",
-      "contract_violation": "Rate limit handling inconsistent across providers"
-    },
-    {
-      "area": "Credential cooldown policy",
-      "python": "should_cooldown_key() with model-capacity carve-out (429/404), anti-bot carve-out (401/402/403), model-scoped 403 carve-out",
-      "go": "common.ShouldCooldownKey() exists but only has model-capacity carve-out. Missing anti-bot and model-scoped 403 carve-outs",
-      "priority": "HIGH",
-      "contract_violation": "B-21: model-capacity errors cool credentials incorrectly; F1: anti-bot blocks cool entire key pools"
-    },
-    {
-      "area": "Request validation",
-      "python": "validate_anthropic_request() with full structure validation (messages array, tool schemas, content blocks, thinking blocks, image sources)",
-      "go": "No equivalent request validation in translator or gateway middleware",
-      "priority": "MEDIUM",
-      "contract_violation": "Malformed requests may cause panics or upstream 400s with poor error messages"
-    },
-    {
-      "area": "Response store (previous_response_id)",
-      "python": "Tenant-isolated in-memory store with SHA256 principal namespacing, size bounds (32MB/200 entries), TTL (1hr), deep copy on read, JSON serialization bounds",
-      "go": "SQLite-based storage.ResponseStore with similar bounds, but tenant isolation via context principal extraction needs verification",
-      "priority": "MEDIUM",
-      "note": "Go has persistent SQLite store which is more robust, but tenant isolation logic in Nous provider uses ctx.Value(\"principal\") which may not be set"
-    },
-    {
-      "area": "Streaming contract compliance",
-      "python": "stream_openai_to_anthropic with explicit error frame handling (R-03), no fabricated success after error (B-13), client disconnect handling (V-15), heartbeat emission, [DONE] at most once",
-      "go": "AnthropicStreamState/ResponsesStreamState with heartbeats, error emission, [DONE] once. But streaming translation helpers (streamChatToMessages etc.) parse SSE frames and re-emit - need to verify error transparency and no-fabrication",
-      "priority": "HIGH",
-      "note": "Go's streaming translation uses pipe + SSE parser + state machine. Error handling in streamChatToMessages emits error event but may not prevent downstream fabrication"
-    },
-    {
-      "area": "Reasoning/thinking block signature",
-      "python": "thinking_signature() synthetic opaque token, signature_delta_event() for streaming, included in thinking blocks",
-      "go": "getString(partMap, \"signature\") extraction in ChatResponseToMessages, but no synthetic signature generation or signature_delta emission in streaming",
-      "priority": "MEDIUM",
-      "contract_violation": "Anthropic contract requires signature on thinking blocks. Go streaming may emit thinking without signature"
-    },
-    {
-      "area": "Tool call handling (parallel, long arguments)",
-      "python": "R-02 fix: parallel tool blocks stay open concurrently, close together at finish_reason. StreamLongTool test mode (5KB args in 100-char fragments)",
-      "go": "AnthropicStreamState.stop_all_tools() closes all tool blocks at finish. streamChatToResponses has toolCallArgsEmitted tracking. But streamResponsesToMessages and streamMessagesToChat need verification for parallel tool handling",
+    "key_pool": {
+      "python": "Inlined in main.py (lines 146-430): KeyEntry class, KeyPool class with sync_keys, per-model cooldown, heal_in_flight",
+      "go": "External package internal/keypool/pool.go: Key struct, Pool struct with UpdateKeys, side-effect-free predicates",
+      "equivalent": false,
+      "gaps": ["Per-model cooldown missing in Go", "heal_in_flight missing in Go", "External vs inlined package (architectural)"],
       "priority": "MEDIUM"
+    },
+    "metrics": {
+      "python": "Inlined in main.py (lines 4053+): /metrics, /metrics/prom, /metrics/model-status, /metrics/models, /metrics/keys, /metrics/activity, /metrics/chart/hourly",
+      "go": "External package internal/telemetry/telemetry.go: RecordRequest, RecordError, RecordModelOutcome, PerModelSummary, PerKeySummary, RecentActivity, Prometheus exporter",
+      "equivalent": false,
+      "gaps": ["Chart/hourly endpoint missing in Go", "External vs inlined package (architectural)"],
+      "priority": "MEDIUM"
+    },
+    "anthropic_stream_state": {
+      "python": "Dict-based in main.py (lines 1950-2246): Returns dict events {\"type\": \"...\", \"data\": {...}} for stream_with_heartbeat serialization, integrated with _ThinkTagStreamFilter",
+      "go": "Callback-based in internal/compatibility/translator.go (lines 610-1110): emit(func(event, data)) pattern, separate HeartbeatEmitter, NOT used by Nous provider",
+      "equivalent": false,
+      "gaps": ["Fundamental API difference: dict vs callback", "Go version not used by Nous provider", "Anti-trace (_ThinkTagStreamFilter) not integrated in Go"],
+      "priority": "HIGH"
+    },
+    "messages_endpoint": {
+      "python": "Translates Anthropic Messages -> OpenAI Chat Completions for upstream, uses dict-based AnthropicStreamState with stream_with_heartbeat",
+      "go": "Calls upstream /v1/messages DIRECTLY (endpoint DOES NOT EXIST on Nous upstream)",
+      "equivalent": false,
+      "gaps": ["CRITICAL: Go calls non-existent endpoint", "No translation layer in Go Nous provider", "All Messages requests will fail"],
+      "priority": "CRITICAL"
+    },
+    "responses_endpoint": {
+      "python": "Translates Responses -> Chat Completions for upstream",
+      "go": "Calls upstream /v1/responses DIRECTLY (endpoint DOES NOT EXIST on Nous upstream)",
+      "equivalent": false,
+      "gaps": ["CRITICAL: Go calls non-existent endpoint", "No translation layer in Go Nous provider", "All Responses requests will fail"],
+      "priority": "CRITICAL"
     }
-  ],
-  "missing_in_go": [
-    "ThinkTagStreamFilter anti-trace contract implementation",
-    "_filter_special_tokens for Nemotron/DSML tokens",
-    "ContentTranslator bounded parsing with explicit errors",
-    "build_forward_headers / sanitize_header_value shared utilities",
-    "normalize_upstream_error with anti-bot detection",
-    "parse_retry_after utility",
-    "should_cooldown_key with all carve-outs",
-    "validate_anthropic_request equivalent",
-    "thinking_signature() synthetic signature generation",
-    "signature_delta emission in streaming thinking blocks",
-    "DSML parsing in both directions",
-    "Tenant isolation verification for response store"
-  ],
-  "python_unique_behaviors": [
-    "Anti-trace: reasoning_content is NEVER marker-parsed (upstream-extracted only)",
-    "Anti-trace: inline thinking extraction ONLY when content STARTS with opener tag",
-    "Anti-trace: trailing stray closers stripped from non-stream content",
-    "Anti-trace: markers match across chunk boundaries via hold-back buffer",
-    "Anti-trace: whitespace-only content deltas don't open standalone text blocks",
-    "Transparent proxy: ALL client params forwarded verbatim (15+ params)",
-    "Special token filtering on reasoning deltas (Nemotron tags, DSML markers)",
-    "DSML tool markup extraction from content (MiniMax upstream leak handling)",
-    "Tenant-isolated response store with SHA256 principal namespacing",
-    "Upstream error frame transparency (R-03): {\"error\"} frames surfaced, not dropped"
-  ],
-  "go_unique_behaviors": [
-    "NativeStreamProcessor for raw SSE passthrough with heartbeat injection",
-    "SQLite persistent response store (vs Python in-memory)",
-    "Context-aware streaming reader with idle timeout",
-    "Backpressure channel for streaming writer",
-    "Metrics integration in streaming path",
-    "Discovery manager with evidence persistence",
-    "Plan cache for routing decisions",
-    "Compatibility layer config per-provider (CompatibilityLayer, CompatibilityProbeTTLSec)"
-  ],
-  "recommendations": [
-    "CRITICAL: Implement ThinkTagStreamFilter equivalent in Go (internal/compatibility/think_tags.go)",
-    "CRITICAL: Add _SPECIAL_TOKENS filtering to reasoning/thinking deltas in AnthropicStreamState.ProcessChatChunk",
-    "HIGH: Create shared header forwarding utility (internal/common/headers.go)",
-    "HIGH: Implement normalize_upstream_error with anti-bot detection in internal/common/errors.go",
-    "HIGH: Add parse_retry_after utility",
-    "HIGH: Verify and complete should_cooldown_key carve-outs in internal/common/cooldown.go",
-    "HIGH: Add request validation for Anthropic Messages in translator or gateway middleware",
-    "MEDIUM: Add synthetic thinking_signature() and signature_delta emission",
-    "MEDIUM: Add DSML parsing support for MiniMax upstream compatibility",
-    "MEDIUM: Verify tenant isolation in Nous provider's extractPrincipalFromContext",
-    "MEDIUM: Add streaming contract tests for translation paths (error transparency, no fabrication, heartbeat)"
-  ],
-  "simulation_test_coverage": {
-    "total_combinations_configured": 1200000,
-    "streaming_modes_tested": 22,
-    "providers_tested": 4,
-    "surfaces_tested": 3,
-    "compatibility_layers_tested": 1,
-    "auth_states_tested": 3,
-    "key_states_tested": 1,
-    "error_types_tested": 4,
-    "model_qualifications_tested": 3,
-    "prev_response_id_states_tested": 2,
-    "tool_calling_states_tested": 2,
-    "translation_paths_tested": "Implicit via compatibility layer config, but explicit translation path tests missing"
   },
-  "verification_needed": [
-    "Run simulation test with CompatibilityLayer=2 (Anthropic) and CompatibilityLayer=3 (Auto) to test translation paths",
-    "Add explicit translation path test cases to simulation_test.go",
-    "Verify ThinkTagStreamFilter parity with Python anti-trace contract tests",
-    "Test special token filtering with Nemotron output",
-    "Test DSML parsing with MiniMax upstream",
-    "Test error transparency in streaming translation (mid-stream upstream error)",
-    "Test response store tenant isolation with concurrent tenants",
-    "Test credential cooldown carve-outs with model-capacity and anti-bot errors"
-  ]
+  "overall_verdict": "NOT 1:1 - CRITICAL contract violations in Messages and Responses endpoints",
+  "production_ready": false,
+  "blockers": [
+    "Go Nous provider Messages endpoint calls non-existent /v1/messages upstream endpoint",
+    "Go Nous provider Responses endpoint calls non-existent /v1/responses upstream endpoint",
+    "No translation layer implemented for Nous provider"
+  ],
+  "required_fixes": [
+    "Implement Anthropic Messages -> OpenAI Chat translation in Nous provider Messages/MessagesStream",
+    "Implement OpenAI Responses -> Chat translation in Nous provider Responses/ResponsesStream",
+    "Integrate dict-based AnthropicStreamState (or adapt callback-based for stream_with_heartbeat)",
+    "Add per-model cooldown to KeyPool",
+    "Add heal_in_flight to KeyPool",
+    "Add chart/hourly metrics endpoint"
+  ],
+  "test_combinations_required": 1000000,
+  "test_dimensions": {
+    "streaming_modes": 22,
+    "api_surfaces": 3,
+    "providers": 4,
+    "compatibility_layers": 3,
+    "auth_states": 3,
+    "key_states": 4,
+    "error_types": 5
+  }
 }

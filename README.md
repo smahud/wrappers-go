@@ -530,10 +530,26 @@ This implementation targets **full compliance with WRAPPER_CONTRACT.md v3.3**.
 
 - [WRAPPER_CONTRACT.md](WRAPPER_CONTRACT.md) — Normative specification (v3.3)
 - [CONTRACT.md](CONTRACT.md) — Go-specific implementation contract
+- [AUDIT_Nous_Feature_Comparison.md](AUDIT_Nous_Feature_Comparison.md) — Nous provider audit
 - [deploy/systemd/](deploy/systemd/) — Systemd unit files
 - [tests/parity/parity_test.go](tests/parity/parity_test.go) — CI parity guards
 - [internal/streaming/sse.go](internal/streaming/sse.go) — 22 streaming modes
 - [internal/compatibility/translator.go](internal/compatibility/translator.go) — Translation layer
+
+---
+
+## ⚠️ Known Issues (Audit Findings)
+
+### CRITICAL: Nous Provider Messages/Responses Endpoints Broken
+**Status**: NOT PRODUCTION READY for Nous Messages/Responses surfaces
+
+The Go Nous provider (`internal/providers/nous/nous.go`) assumes Nous upstream has native `/v1/messages` and `/v1/responses` endpoints. **It does not.** The Nous upstream (inference-api.nousresearch.com) ONLY exposes `/v1/chat/completions`.
+
+**Impact**: All Anthropic Messages and OpenAI Responses requests routed to Nous will fail with 404/502.
+
+**Required Fix**: Implement translation layer in Nous provider (Messages → Chat, Responses → Chat) using `internal/compatibility/translator.go`.
+
+See [AUDIT_Nous_Feature_Comparison.md](AUDIT_Nous_Feature_Comparison.md) for full details.
 
 ---
 
