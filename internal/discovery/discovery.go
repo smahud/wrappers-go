@@ -633,7 +633,6 @@ func (m *Manager) discoverProtocolFromConfig(provider, protocol string, key *key
 		supported = true
 	case "openrouter":
 		supported = true
-	case "coarena":
 		supported = true
 	}
 
@@ -1028,7 +1027,6 @@ func (m *Manager) compileProviderPlans(provider, clientProtocol string, pc *conf
 func (m *Manager) getSupportedProtocols(provider string) []string {
 	// First check hardcoded known providers
 	switch provider {
-	case "nvidia", "nous", "openrouter", "coarena":
 		return []string{"chat", "responses", "messages"}
 	}
 
