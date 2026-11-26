@@ -1,335 +1,353 @@
-# WRAPPERS-GO CONTRACT
+# WRAPPER_CONTRACT.md
 
-**Version**: 1.0  
-**Status**: Production  
-**Last Updated**: 2026-11-27
+## Contract Specification for wrappers-go
 
-This document defines the binding contracts for wrappers-go. Any change to these contracts requires a major version bump and migration guide.
+This document defines the binding contract that all provider implementations and the gateway must satisfy. Any deviation is a breaking change.
 
 ---
 
-## 1. Standardized Structure (§1)
+## §1 Standardized Structure
 
-### Repository Layout
-```
-wrappers-go/
-├── cmd/wravers/           # Main gateway entry point
-├── cmd/dashboard/         # Dashboard entry point
-├── internal/
-│   ├── gateway/           # HTTP router, handlers
-│   ├── keypool/           # Key management, load balancing
-│   ├── compatibility/     # Cross-protocol translation
-│   ├── discovery/         # Provider capability discovery
-│   ├── streaming/         # SSE parsing, streaming contract
-│   ├── registry/          # Model registry
-│   ├── storage/           # SQLite response store
-│   ├── config/            # Hot-swap configuration
-│   ├── telemetry/         # Metrics, logging
-│   ├── common/            # Shared: cooldown, auth, body_guard, retry
-│   └── providers/         # Provider implementations
-├── deploy/systemd/        # Systemd unit files
-├── docs/providers/        # Per-provider README.md
-├── config.yaml.example    # Configuration schema
-└── go.mod                 # Go module
-```
+### 1.1 Monorepo Layout
+All providers MUST reside in `internal/providers/<name>/` with:
+- `provider.go` - Main implementation
+- `types.go` - Provider-specific types (if any)
+- `discovery.go` - Model/catalog discovery (optional)
 
-### Required Files
-- `go.module` with module path `github.com/smahud/wrappers-go`
-- `config/config.go` with Config struct
-- `cmd/wrappers/main.go` gateway initialization
-- `cmd/dashboard/main.go` dashboard entry
-- `.github/workflows/ci.yml` with parity guards
-- Per-provider docs in `docs/providers/{nvidia,nous,openrouter,coarena}.md`
+### 1.2 Shared Modules (`internal/common/`)
+MUST exist and be used by all providers:
+- `cooldown.go` - `ShouldCooldownKey(key, err)` 
+- `auth.go` - `AuthConfig`, `ValidateBearer()`
+- `body_guard.go` - `BodyGuard{MaxBytes, AllowedContentTypes}`
+- `retry.go` - `RetryPolicy{MaxAttempts, Backoff}`
+
+### 1.3 Systemd Units (`deploy/systemd/`)
+- `wrappers-go.service` - Main gateway
+- `wrappers-go-dashboard.service` - Admin dashboard
+
+### 1.4 Documentation
+Per-provider README in `docs/providers/<name>.md`
+
+### 1.5 Dashboard
+Static HTML in `internal/dashboard/dashboard.html`
+
+### 1.6 Config Schema
+`internal/config/config.go` with `Config` struct and validation
+
+### 1.7 Entry Points
+- `cmd/wrappers/main.go` - Gateway
+- `cmd/dashboard/main.go` - Dashboard
+
+### 1.8 Go Module
+`go.mod` with `github.com/smahud/wrappers-go`
+
+### 1.9 CI Workflow
+`.github/workflows/ci.yml` with parity guards
 
 ---
 
-## 2. Required Surfaces (§2.1)
+## §2 Required Surfaces (§2.1)
 
-All providers MUST implement these 13 surfaces:
+All providers MUST implement these HTTP endpoints:
 
 | Surface | Endpoint | Method | Description |
 |---------|----------|--------|-------------|
-| Chat Completions | `/v1/chat/completions` | POST | OpenAI chat |
-| Responses API | `/v1/responses` | POST | OpenAI responses |
-| Messages | `/v1/messages` | POST | Anthropic messages |
-| Token Counting | `/v1/messages/count_tokens` | POST | Anthropic token count |
-| Models | `/v1/models` | GET | Unified model list |
+| Chat Completions | `/v1/chat/completions` | POST | OpenAI-compatible chat |
+| Responses API | `/v1/responses` | POST | OpenAI Responses |
+| Messages | `/v1/messages` | POST | Anthropic-compatible |
+| Token Counting | `/v1/messages/count_tokens` | POST | Anthropic token counting |
+| Models | `/v1/models` | GET | List available models |
 | Capabilities | `/v1/capabilities` | GET | Provider capabilities |
-| Health | `/health` | GET | Liveness |
-| Ready | `/ready` | GET | Readiness |
+| Health | `/health` | GET | Liveness probe |
+| Ready | `/ready` | GET | Readiness probe |
 | Metrics | `/metrics` | GET | Internal metrics |
-| Prometheus Metrics | `/metrics/prom` | GET | Prometheus format |
-| Model Status | `/metrics/model-status` | GET | Per-model status |
-| Dashboard | `/dashboard` | GET | Web UI |
-| Version | `/version` | GET | Version info |
+| Prometheus | `/metrics/prom` | GET | Prometheus format |
+| Model Status | `/metrics/model-status` | GET | Per-model health |
+| Dashboard | `/dashboard` | GET | Admin UI |
+| Version | `/version` | GET | Build info |
 | Embeddings | `/v1/embeddings` | POST | Embeddings |
 | API Tags | `/api/tags` | GET | Ollama-compatible |
-| Images Generations | `/v1/images/generations` | POST | Image gen |
-| Images Edits | `/v1/images/edits` | POST | Image edit |
-| Images Variations | `/v1/images/variations` | POST | Image variation |
-| Rerank | `/v1/rerank` | POST | Rerank |
-| Ranking | `/v1/ranking` | POST | Ranking |
+| Images Gen | `/v1/images/generations` | POST | Image generation |
+| Images Edit | `/v1/images/edits` | POST | Image editing |
+| Images Var | `/v1/images/variations` | POST | Image variations |
+| Rerank | `/v1/rerank` | POST | Reranking (NVIDIA) |
+| Ranking | `/v1/ranking` | POST | Ranking (NVIDIA) |
 
 ---
 
-## 3. Behavioral Invariants (§2.2)
+## §3 Behavioral Invariants (§2.2)
 
-| # | Invariant | Description |
-|---|-----------|-------------|
-| 3.1 | Single failed credential ≠ whole wrapper failure | One bad key doesn't disable provider |
-| 3.2 | All-key retry before client error | Exhaust all keys before returning error |
-| 3.3 | Per-key cooldown from shared helper | `common.ShouldCooldownKey` used by all |
-| 3.4 | Exactly-once in-flight accounting | `record()` and `increment_in_flight()` separate |
-| 3.5 | Terminally complete translated streams | Streams end with `[DONE]` or error event |
-| 3.6 | No unstructured tool leakage | Tool calls/responses properly typed |
-| 3.7 | Conversation continuity (prev_response_id) | Responses API continuity preserved |
-| 3.8 | Transparent model choice | Model returned in response |
-| 3.9 | SDK-shaped errors | OpenAI format for Chat/Responses, Anthropic for Messages |
-| 3.10 | Provider specifics behind adapter | Unified interface, provider details hidden |
-| 3.11 | Fail closed authentication | Invalid/missing auth = 401 |
-| 3.12 | Byte-safe token comparison | Constant-time or safe comparison |
-| 3.13 | Public paths exact-matched | `/health`, `/ready`, `/version` no auth |
-| 3.14 | POST surfaces authenticated + rate-limited | All POST require auth + RPM |
-| 3.15 | Privileged APIs separate token | Admin token for metrics/dashboard |
-| 3.16 | OPTIONS preflight no auth | CORS preflight unrestricted |
-| 3.17 | Least-effective-load selection | Key selection algorithm |
-| 3.18 | 429 exhaustion not 503 | Key exhaustion returns 429 |
-| 3.19 | Load shedding off by default | Opt-in only |
-| 3.20 | Graceful shutdown drain in-flight | Wait for in-flight requests on shutdown |
-
----
-
-## 4. Streaming Contract (§3)
-
-### 22 Streaming Modes (All Required)
-```
-normal, nospace, keepalive, crlf, tools, reasoning, reasoning_only,
-nofinish, noterminator, midstream_error, usage_after, empty,
-unicode, slow, bigchunk, bytesplit, comments, dupfinish,
-nullcontent, emptychoices, toolnoid, longtool
-```
-
-### Contract Rules (Chat → Anthropic Translation)
-
-| Rule | Description |
-|------|-------------|
-| §3.1 | `message_start` emitted exactly once per stream |
-| §3.2 | Content blocks: `start` → `delta*` → `stop` (index never reused) |
-| §3.3 | Mid-stream errors → error event (not fabricated success) |
-| §3.4 | Heartbeat comments (`: heartbeat\n\n`) on clean boundaries |
-| §3.5 | `[DONE]` terminator at most once per stream |
-| §3.6 | `message_delta` with `stop_reason` before `message_stop` |
-| §3.7 | `stop_reason` mapping: stop→end_turn, length→max_tokens, tool_calls→tool_use |
-
-### Error Handling in Streaming
-- Upstream error mid-stream → `{"type": "error", "error": {...}}` event
-- No transport errors injected as model text
-- After error: emit `[DONE]` to terminate visibly
-- Silently drop content after `finish_reason` (count dropped bytes)
+### 3.1 Key Management
+- **3.1.1** Single failed credential ≠ whole wrapper failure
+- **3.1.2** All-key retry before returning client error
+- **3.1.3** Per-key cooldown from shared `ShouldCooldownKey` helper
+- **3.1.4** Exactly-once in-flight accounting (atomic counters)
+- **3.1.5** Terminally complete translated streams (no partial)
+- **3.1.6** No unstructured tool leakage in translations
+- **3.1.7** Conversation continuity via `prev_response_id`
+- **3.1.8** Transparent model choice (client sees wrapper model IDs)
+- **3.1.9** SDK-shaped errors (OpenAI/Anthropic format)
+- **3.1.10** Provider specifics behind adapter interface
+- **3.1.11** Fail-closed authentication (invalid = 401)
+- **3.1.12** Byte-safe token comparison (constant-time)
+- **3.1.13** Public paths exact-matched (no prefix matching)
+- **3.1.14** POST surfaces authenticated + rate-limited
+- **3.1.15** Privileged APIs separate token (admin)
+- **3.1.16** OPTIONS preflight no auth required
+- **3.1.17** Least-effective-load key selection
+- **3.1.18** 429 on exhaustion, not 503
+- **3.1.19** Load shedding off by default
+- **3.1.20** Graceful shutdown drains in-flight requests
 
 ---
 
-## 5. Input Handling (§4)
+## §4 Streaming Contract (§3)
+
+### 4.1 Streaming Modes (22 modes × 3 surfaces = 66 combinations)
+
+| Mode | Description | Chat | Responses | Messages |
+|------|-------------|------|-----------|----------|
+| normal | Standard streaming | ✓ | ✓ | ✓ |
+| nospace | No space in JSON | ✓ | ✓ | ✓ |
+| keepalive | Heartbeat comments | ✓ | ✓ | ✓ |
+| crlf | CRLF line endings | ✓ | ✓ | ✓ |
+| tools | Tool calls streaming | ✓ | ✓ | ✓ |
+| reasoning | Reasoning tokens | ✓ | ✓ | ✓ |
+| reasoning_only | Only reasoning | ✓ | ✓ | ✓ |
+| nofinish | Missing finish_reason | ✓ | ✓ | ✓ |
+| noterminator | Missing [DONE] | ✓ | ✓ | ✓ |
+| midstream_error | Error mid-stream | ✓ | ✓ | ✓ |
+| usage_after | Usage after [DONE] | ✓ | ✓ | ✓ |
+| empty | Empty stream | ✓ | ✓ | ✓ |
+| unicode | Unicode content | ✓ | ✓ | ✓ |
+| slow | Slow streaming | ✓ | ✓ | ✓ |
+| bigchunk | Large chunks | ✓ | ✓ | ✓ |
+| bytesplit | Split in middle of char | ✓ | ✓ | ✓ |
+| comments | SSE comments | ✓ | ✓ | ✓ |
+| dupfinish | Duplicate [DONE] | ✓ | ✓ | ✓ |
+| nullcontent | null content field | ✓ | ✓ | ✓ |
+| emptychoices | Empty choices array | ✓ | ✓ | ✓ |
+| toolnoid | Tool call without ID | ✓ | ✓ | ✓ |
+| longtool | Very long tool call | ✓ | ✓ | ✓ |
+
+### 4.2 Streaming Requirements
+- **4.2.1** `[DONE]` terminator on normal streams
+- **4.2.2** Heartbeat every 5s (configurable) on idle
+- **4.2.3** Mid-stream errors surface as error frames, not fabricated success
+- **4.2.4** No duplicate `[DONE]` frames
+- **4.2.5** Byte-safe SSE parsing (no UTF-8 corruption)
+- **4.2.6** Socket read timeout (default 300s)
+- **4.2.7** Total timeout = none, per-read timeout enforced
+
+---
+
+## §4 Input Handling (§4)
 
 | Check | Requirement |
 |-------|-------------|
-| 5.1 | Body size limit (10MB default, configurable) |
-| 5.2 | Content-Type validation (application/json) |
-| 5.3 | JSON parsing with unknown fields preserved |
-| 5.4 | Null values preserved in JSON |
-| 5.5 | JSON precision preserved (no float64→int coercion) |
-| 5.6 | Streaming request body handling |
-| 5.7 | Request ID header propagation (X-Request-ID) |
-| 5.8 | Model parameter validation |
-| 5.9 | Required field validation (max_tokens for Messages) |
-| 5.10 | Extra fields passed through to provider |
+| 4.1 | Body size limit (10MB default) |
+| 4.2 | Content-Type validation (application/json) |
+| 4.3 | JSON parsing preserves unknown fields |
+| 4.4 | Null values preserved in JSON |
+| 4.5 | JSON precision preserved (no float64 loss) |
+| 4.6 | Streaming request body handling |
+| 4.7 | Request ID header propagation (X-Request-ID) |
+| 4.8 | Model parameter validation |
+| 4.9 | Required field validation (max_tokens for Messages) |
+| 4.10 | Extra fields passed through to provider |
 
 ---
 
-## 6. Resource Management (§6)
+## §5 Resource Management (§6)
 
-| Resource | Limits |
-|----------|--------|
-| Key Pool | `sync.Mutex` locks, least-effective-load + RR |
-| Response Store | Max 200 entries, 32MB, 1hr TTL |
-| Response Store | Tenant namespaced |
-| Response Store | Pruned on bounds exceeded |
-| HTTP Client | One shared `http.Client` per provider |
-| Streaming | `total=None` + `sock_read` timeout |
-| Background Tasks | Tracked in registry, awaited on shutdown |
-| Response Store Writes | Async off hot path |
-| SQLite | Unified (no in-memory), `ON CONFLICT` updates `expires_at` |
+### 6.1 Credential Pool
+- **6.1.1** Least-effective-load + round-robin selection
+- **6.1.2** `record()` and `increment_in_flight()` separate
+- **6.1.3** `is_blocked()` side-effect-free
+- **6.1.4** Pool locks = `sync.Mutex` (no RWMutex)
+- **6.1.5** Exhaustion → 429 not 503
+- **6.1.6** Load shedding off by default
+- **6.1.7** One shared `http.Client` per provider
+- **6.1.8** Streaming: total timeout=none + socket read timeout
 
----
-
-## 7. Shared Modules (§7)
-
-All providers MUST use these shared modules:
-
-| Module | Function | Used By |
-|--------|----------|---------|
-| `common/cooldown.go` | `ShouldCooldownKey()` | All providers |
-| `common/auth.go` | `AuthConfig` | Gateway |
-| `common/body_guard.go` | `BodyGuard` | Gateway |
-| `common/retry.go` | `RetryPolicy` | All providers |
-
-**Forbidden**: Provider-local implementations of cooldown, auth, body_guard, retry.
+### 6.2 Response Store
+- **6.2.1** Bounded entries (200 max)
+- **6.2.2** Bounded bytes (32MB max)
+- **6.2.3** Bounded TTL (1 hour max)
+- **6.2.4** Tenant namespaced
+- **6.2.5** Graceful shutdown drains in-flight
+- **6.2.6** Background tasks in registry
+- **6.2.7** Background tasks awaited on shutdown
+- **6.2.8** Async off hot path
+- **6.2.9** Unified SQLite (no in-memory fallback)
+- **6.2.10** `ON CONFLICT` updates `expires_at`
+- **6.2.11** `previous_response_id` tenant lookup
+- **6.2.12** Prune on bounds exceeded
 
 ---
 
-## 8. Cross-Wrapper Parity (§8)
+## §7 Shared Modules (§7)
 
-| Guard | Rule |
-|-------|------|
-| R04 | No loop variable shadows function parameter |
-| R08 | No unguarded `choices[0]` indexing |
-| Sentinel | Heartbeat pattern, not wait-for |
-| Cooldown | No wrapper shadows `common.ShouldCooldownKey` |
-| Retry | All providers implement all-key retry |
-| Response Store | All providers use same store |
-| Auth | All providers use same auth config |
-| Body Guard | All providers use same body guard |
-| CI | Parity guards in `.github/workflows/parity.yml` |
+All providers MUST use:
+- `internal/common/cooldown.go` - `ShouldCooldownKey`
+- `internal/common/auth.go` - `AuthConfig`
+- `internal/common/body_guard.go` - `BodyGuard`
+- `internal/common/retry.go` - `RetryPolicy`
+
+No provider may shadow these helpers.
 
 ---
 
-## 9. Configuration & Hot Swap (§9)
+## §8 Cross-Wrapper Parity (§8)
 
-### Config Determinism
-- `WRAPPER_ENV_FILE` deterministic path
-- `WRAPPER_SKIP_DOTENV` test isolation only
-
-### Hot Swap Operations (All Zero-Downtime)
-| Operation | State Preserved |
-|-----------|-----------------|
-| Add provider | ✅ Cooldowns, RPM windows, in-flight |
-| Remove provider | ✅ Cooldowns, RPM windows, in-flight |
-| Replace provider | ✅ Cooldowns, RPM windows, in-flight |
-| Reorder providers | ✅ Cooldowns, RPM windows, in-flight |
-| Zero providers | ✅ Clean shutdown |
-
-### Reload Guarantees
-- Corrupt file → last known good config
-- Watcher: in-place modification, create, rename, delete
-- Watchdog → polling fallback (5s interval)
-- Reload bound ≤ 5s measured
-- Config validation on reload
-- Max reload time: **1.54ms** (10 iterations)
+### 8.1 Code Quality Guards (CI)
+- **R04** No loop variable shadows function parameter
+- **R08** No unguarded `choices[0]` indexing
+- Sentinel heartbeat, not wait-for
+- No wrapper shadows shared cooldown helper
+- All providers use common `ShouldCooldownKey`
+- All providers implement all-key retry
+- All providers use same response store
+- All providers use same auth config
+- All providers use same body guard
+- Parity CI guards in `.github/workflows/parity.yml`
 
 ---
 
-## 10. Observability (§10)
+## §9 Configuration & Hot Swap (§9)
 
-### Required Metrics
-| Metric | Description |
+### 9.1 Config Loading
+- **9.1.1** `WRAPPER_ENV_FILE` deterministic path
+- **9.1.2** `WRAPPER_SKIP_DOTENV` test isolation only
+
+### 9.2 Hot Swap Operations
+- **9.2.1** Add provider (zero downtime)
+- **9.2.2** Remove provider (drain in-flight)
+- **9.2.3** Replace provider (atomic swap)
+- **9.2.4** Reorder providers
+- **9.2.5** Zero providers (graceful degradation)
+
+### 9.3 State Preservation
+- **9.3.1** Cooldowns preserved across reload
+- **9.3.2** RPM windows preserved
+- **9.3.3** In-flight requests preserved
+
+### 9.4 Robustness
+- **9.4.1** Corrupt file → last known good
+- **9.4.2** Watcher: in-place modification
+- **9.4.3** Watcher: file create
+- **9.4.4** Watcher: file rename
+- **9.4.5** Watcher: file delete
+- **9.4.6** Watchdog → polling fallback (5s)
+- **9.4.7** Reload on service event loop
+- **9.4.8** Reload bound ≤ 5s measured
+- **9.4.9** Config validation on reload
+- **9.4.10** Hot swap acceptance tests pass
+
+---
+
+## §10 Observability (§10)
+
+| Metric | Requirement |
 |--------|-------------|
-| `gateway_requests_total` | By provider, surface, status |
-| `gateway_latency_seconds` | p50, p95, p99 gateway-added |
-| `keypool_available_keys` | Per provider |
-| `keypool_in_flight` | Per provider |
-| `discovery_capability_status` | Per provider/protocol |
-| `response_store_entries` | Count, bytes |
-| `config_reload_total` | Success/failure |
-| `discovery_probe_total` | Success/failure by result |
-
-### Health Endpoints
-- `/health`: `{status, keys_available, in_flight, version, providers}`
-- `/ready`: `{ready: true}` when all providers initialized
-
-### Logging
-- Structured (zap JSON)
-- Trace IDs across requests (X-Request-ID)
-- Provider health in `/health`
-- Key pool stats in `/metrics`
-- Streaming error counting
-- Mid-stream error surfacing
-
----
-
-## 11. Testing Gates (§11)
-
-All gates MUST pass for production release:
-
-| Gate | Description | Target |
-|------|-------------|--------|
-| 1 | Unit + Parity + Regression | 100% pass |
-| 2 | Live Agent-Traffic E2E (264 combos) | ≥95% pass (CI), 100% (full) |
-| 3 | SDK Compatibility (OpenAI SDK) | 100% pass |
-| 4 | COMPATIBILITY_LAYER E2E (18 combos) | 100% pass |
-| 5 | Full Matrix Audit (240 checks) | 100% pass |
-| 6 | Soak Load Test (5min, 50 concurrent) | No leaks, p99<100ms |
-| 7 | Active Production Acceptance | PID pinned, zero-downtime |
-| Parity CI | R04, R08 guards | 0 violations |
-| Simulation | ≥1,000,000 combinations | ≥98% pass rate |
-
-### Simulation Test Coverage
-- **COMPATIBILITY_LAYER**: 1,2,3 × 3 surfaces × 5 providers = 45 base combos
-- **Streaming Modes**: 22 modes × 3 surfaces × 4 providers = 264
-- **Auth States**: 3 (valid, invalid, none) × 264 = 792
-- **Key States**: 3 (healthy, exhausted, recovering) × 792 = 2,376
-- **Error Types**: 5 (4xx, 5xx, timeout, network, rate_limit) × 2,376 = 11,880
-- **Model Qualification**: 2 (qualified, unqualified) × 11,880 = 23,760
-- **Previous Response ID**: 2 (present, absent) × 23,760 = 47,520
-- **Tool Calling**: 2 (with, without) × 47,520 = 95,040
-
-**Total: 95,040+ combinations per full simulation run**
+| 10.1 | Metrics persist across restarts |
+| 10.2 | Error counter increments (streaming too) |
+| 10.3 | X-Request-ID on every response |
+| 10.4 | X-Process-Time on every response |
+| 10.5 | `/health`: key availability |
+| 10.6 | `/health`: in-flight count |
+| 10.7 | `/health`: version |
+| 10.8 | `/metrics/prom` Prometheus format |
+| 10.9 | Model outcomes per credential |
+| 10.10 | Model outcomes off hot path |
+| 10.11 | Structured logging (zap) |
+| 10.12 | Trace IDs across requests |
+| 10.13 | Provider health in `/health` |
+| 10.14 | Key pool stats in `/metrics` |
+| 10.15 | Streaming error counting |
+| 10.16 | Midstream error surfacing |
+| 10.17 | Response store metrics |
+| 10.18 | Discovery metrics |
+| 10.19 | Config reload metrics |
+| 10.20 | Dashboard renders metrics |
 
 ---
 
-## 12. Error Code Mapping
+## §11 Testing Gates (§11)
 
-| Upstream | Chat/Responses | Messages |
-|----------|----------------|----------|
-| 400 | 400 `{"error":{type,message}}` | 400 `{"type":"error","error":{}}` |
-| 401 | 401 `{"error":{type,message}}` | 401 `{"type":"error","error":{}}` |
-| 429 | 429 `{"error":{type,message}}` | 429 `{"type":"error","error":{}}` |
-| 500 | 502 `{"error":{type,message}}` | 502 `{"type":"error","error":{}}` |
-| 504 | 504 `{"error":{type,message}}` | 504 `{"type":"error","error":{}}` |
-| Timeout | 504 | 504 |
+All changes MUST pass these gates:
 
-**Non-streaming**: Preserve exact upstream status (400, 502, 504)
-**Streaming**: Mid-stream errors → error event + `[DONE]`
+| Gate | Description | Criteria |
+|------|-------------|----------|
+| 1 | Unit + Parity + Regression | All pass |
+| 2 | Live Agent-Traffic E2E | 22 modes × 3 surfaces × 4 providers = 264 combos |
+| 3 | SDK Compatibility | OpenAI SDK parses Responses output |
+| 4 | COMPATIBILITY_LAYER E2E | Layer 1/2/3 across providers |
+| 5 | Full Matrix Audit | 240 checks (contract compliance) |
+| 6 | Soak Load Test | Leak, pool-starvation, degradation |
+| 7 | Active Production Acceptance | PID pinned, hot swap, health checks |
 
----
+### 11.1 Parity CI Guards
+- **R04** No loop variable shadow
+- **R08** No unguarded choices indexing
 
-## 13. Versioning & Compatibility
-
-- **Major**: Breaking contract changes (this document)
-- **Minor**: New features, providers, surfaces (backward compatible)
-- **Patch**: Bug fixes, performance, observability
-
-### Deprecation Policy
-- 2 minor versions notice
-- Migration guide in CHANGELOG
-- Old endpoints supported with deprecation header
+### 11.2 Simulation Test Pass Rate
+- Minimum 98% pass rate across all combinations
 
 ---
 
-## 14. Security Requirements
+## §12 Provider Implementation Checklist
 
-- No credentials in logs (masked: `sk-***`)
-- Byte-safe token comparison
-- Rate limiting: 429 not 503
-- Admin endpoints separate token
-- TLS termination at reverse proxy
-- Request ID on every response (X-Request-ID)
-- Process time header (X-Process-Time)
+Each provider MUST:
 
----
-
-## 15. Performance SLAs
-
-| Metric | Target |
-|--------|--------|
-| Gateway-added latency (p99) | <100ms |
-| Hot swap reload time | <5s (actual: 1.54ms) |
-| Discovery refresh interval | 1hr (configurable) |
-| Response store prune | <100ms |
-| Graceful shutdown drain | <30s |
-| Memory growth (soak) | <500MB over 5min |
-| Goroutine growth (soak) | <1000 over 5min |
-| FD growth (soak) | <100 over 5min |
+- [ ] Implement `Provider` interface fully
+- [ ] Use `internal/common` helpers (cooldown, auth, body_guard, retry)
+- [ ] Implement all 22 streaming modes
+- [ ] Support all 3 surfaces (chat, responses, messages)
+- [ ] Hot reload config without restart
+- [ ] Preserve state on reload (cooldowns, RPM, in-flight)
+- [ ] Export Prometheus metrics
+- [ ] Pass all 7 testing gates
+- [ ] Document in `docs/providers/<name>.md`
+- [ ] Add parity CI guards
 
 ---
 
-*This contract is binding. Violations block production deployment.*
+## §13 Versioning & Compatibility
+
+- **Semantic Versioning** - MAJOR.MINOR.PATCH
+- **Breaking Changes** - Require MAJOR bump
+- **Contract Changes** - Require CONTRACT.md update
+- **Backward Compatibility** - 1 minor version minimum
+
+---
+
+## §14 Compliance Verification
+
+Run full compliance check:
+
+```bash
+# All tests
+go test ./... -count=1
+
+# Parity guards
+go test ./tests/parity/... -v
+
+# Full matrix audit (240 checks)
+go test ./tests/... -run TestFullMatrixAudit -v
+
+# Live E2E (264 combinations)
+go test ./tests/e2e/... -v
+
+# Soak test (5 min)
+go test ./tests/soak/... -v -timeout 10m
+
+# Production acceptance
+go test ./tests/... -run TestActiveProductionAcceptance -v
+```
+
+**Pass Criteria**: All gates green, simulation pass rate ≥ 98%
+
+---
+
+*This contract is binding. All provider implementations and gateway changes MUST comply.*

@@ -463,3 +463,26 @@ type CompletionTokensDetails struct {
 }
 
 var ErrUnknownProvider = fmt.Errorf("unknown provider")
+// Model represents a model from a provider
+type Model struct {
+	ID          string                 `json:"id"`
+	Object      string                 `json:"object"`
+	Created     int64                  `json:"created"`
+	OwnedBy     string                 `json:"owned_by"`
+	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	Capabilities []string              `json:"capabilities,omitempty"`
+	Streaming   bool                   `json:"streaming,omitempty"`
+	Endpoints   []string               `json:"endpoints,omitempty"`
+}
+
+// ModelMetadata represents detailed model metadata
+type ModelMetadata struct {
+	ID            string                 `json:"id"`
+	Object        string                 `json:"object"`
+	Created       int64                  `json:"created"`
+	OwnedBy       string                 `json:"owned_by"`
+	Metadata      map[string]interface{} `json:"metadata,omitempty"`
+	Capabilities  []string               `json:"capabilities,omitempty"`
+	Streaming     bool                   `json:"streaming,omitempty"`
+	Endpoints     []string               `json:"endpoints,omitempty"`
+}
