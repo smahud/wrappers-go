@@ -1,353 +1,152 @@
-# wrappers-go
+# Wrappers-Go
 
-> Enterprise-grade multi-provider LLM gateway with native protocol forwarding, intelligent routing, and comprehensive observability.
+**High-performance Go implementation of the Wrapper monorepo contract — API backends for OpenAI and Anthropic compatible clients including Claude Code, Codex, and OpenCode.**
 
 ## Overview
 
-wrappers-go is a high-performance HTTP gateway that provides unified access to multiple LLM providers (NVIDIA, OpenRouter, Nous, Coarena) through standard API surfaces (OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Embeddings, Images, Rerank/Ranking).
-
-## Features
-
-- **6 Standard API Surfaces**: Chat Completions, Responses, Messages, Embeddings, Images, Rerank/Ranking/Engines/Events
-- **Native Protocol Forwarding**: Zero-translation passthrough for maximum fidelity
-- **Intelligent Routing**: Protocol discovery → native → special fallback → translation
-- **All-Key Retry**: Automatic failover across all configured API keys
-- **Per-Key Cooldown**: Shared policy excludes model capacity errors
-- **Hot Reload**: Config changes applied within 5s without restart
-- **Comprehensive Observability**: Prometheus metrics with persistence, structured logging
-- **Graceful Shutdown**: In-flight request drain with configurable timeout
-- **Enterprise Security**: Fail-closed auth, constant-time comparison, tenant isolation
+Wrappers-Go is a production-grade protocol proxy that provides:
+- **Multi-provider support**: NVIDIA NIM, Nous Research, OpenRouter (Coarena frozen)
+- **Native protocol forwarding**: OpenAI Chat ↔ OpenAI Chat, OpenAI Responses ↔ OpenAI Responses, Anthropic Messages ↔ Anthropic Messages
+- **Cross-protocol translation**: OpenAI ↔ Anthropic with validated feature coverage
+- **Multi-key rotation**: Least-effective-load selection with per-key cooldown and RPM pacing
+- **Streaming with heartbeats**: Sentinel-task pattern for idle detection, CRLF normalization, 22 streaming mode support
+- **Conversation continuity**: Tenant-namespaced `previous_response_id` store bounded on entries, bytes, and TTL
+- **Hot-swap credentials**: Add/remove/replace/reorder/zero keys without restart (≤5s reload bound)
+- **Observability**: Prometheus metrics with persistence across restarts, structured logging, request correlation
+- **Enterprise features**: Graceful shutdown, rate limiting, authentication, request size limits, config validation
 
 ## Quick Start
 
-### Prerequisites
-- Go 1.21+
-- API keys for one or more providers
-
-### Configuration
-
-Create a `.env` file:
-
 ```bash
-# Server
-HOST=127.0.0.1
-PORT=9900
-BEARER_TOKEN=your-secure-token
-ADMIN_TOKEN=your-admin-token
+# Build
+go build -o wrappers-go ./cmd/wrappers/
 
-# Data & Metrics
-DATA_DIR=./data
-METRICS_ENABLED=true
-LOG_LEVEL=INFO
+# Configure
+cp .env.example .env
+# Edit .env with your API keys
 
-# Provider: NVIDIA
-NVIDIA_ENABLED=true
-NVIDIA_API_KEY_1=nvapi-xxx
-NVIDIA_API_KEY_2=nvapi-yyy
-NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
-
-# Provider: OpenRouter
-OPENROUTER_ENABLED=true
-OPENROUTER_API_KEY_1=sk-or-xxx
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-
-# Provider: Nous
-NOUS_ENABLED=true
-NOUS_API_KEY_1=nous-xxx
-NOUS_BASE_URL=https://inference.nousresearch.com/v1
-
-# Optional: Hot reload tuning
-PROTOCOL_DISCOVERY_INTERVAL_SEC=3600
-MODEL_DISCOVERY_INTERVAL_SEC=3600
+# Run
+./wrappers-go
 ```
 
-### Run
+## Configuration
 
-```bash
-# Validate config
-go run ./cmd/wrappers -config .env -dry-run
+All configuration via environment variables (`.env` file or OS environment):
 
-# Start server
-go run ./cmd/wrappers -config .env
-```
+| Variable | Default | Description |
+|---|---|---|
+| `HOST` | `127.0.0.1` | Bind address |
+| `PORT` | `9900` | Bind port |
+| `BEARER_TOKEN` | *(required)* | Client authentication token |
+| `REQUIRE_AUTH` | `true` | Fail closed when no token |
+| `NVIDIA_API_KEY_1..N` | *(none)* | NVIDIA NIM credentials |
+| `NOUS_API_KEY_1..N` | *(none)* | Nous Research credentials |
+| `OPENROUTER_API_KEY_1..N` | *(none)* | OpenRouter credentials |
+| `NVIDIA_BASE_URL` | `https://integrate.api.nvidia.com/v1` | NVIDIA upstream |
+| `NOUS_BASE_URL` | `https://inference-api.nousresearch.com` | Nous upstream |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter upstream |
+| `RATE_LIMIT_RPM` | `600` | Per-IP rate limit (0=disabled) |
+| `SHUTDOWN_DRAIN_SEC` | `30` | Graceful drain window |
+| `RESPONSES_STORE_MAX_ENTRIES` | `200` | Response store entry cap |
+| `RESPONSES_STORE_MAX_BYTES` | `33554432` | Response store byte cap (32MB) |
+| `RESPONSES_STORE_TTL_SEC` | `3600` | Response store TTL |
+| `COMPATIBILITY_LAYER` | `1` | Upstream dialect: 1=OpenAI, 2=Anthropic, 3=Auto |
+| `LOAD_SHEDDING_ENABLED` | `false` | Shed load above INFLIGHT_SOFT_CAP |
 
-### Health Checks
+See `.env.example` for complete list.
 
-```bash
-# Liveness
-curl http://localhost:9900/health
+## Endpoints
 
-# Readiness (has available keys)
-curl http://localhost:9900/ready
+### Standard Surfaces (all providers)
+- `POST /v1/chat/completions` — OpenAI Chat Completions
+- `POST /v1/responses` — OpenAI Responses API
+- `POST /v1/messages` — Anthropic Messages
+- `POST /v1/messages/count_tokens` — Anthropic token counting
+- `POST /v1/embeddings` — Embeddings (501 on Nous)
+- `GET /v1/models` — Model discovery
+- `GET /api/tags` — Ollama-compatible tags
+- `GET /v1/capabilities` — Provider capabilities
+- `GET /health` / `GET /ready` — Health/readiness
+- `GET /metrics` / `GET /metrics/prom` — Metrics
+- `GET /dashboard` — Monitoring dashboard
 
-# Prometheus metrics
-curl http://localhost:9900/metrics/prom
-```
-
-## API Surfaces
-
-| Surface | Endpoint | Description |
-|---------|----------|-------------|
-| **Chat Completions** | `POST /v1/chat/completions` | OpenAI-compatible chat |
-| **Responses** | `POST /v1/responses` | OpenAI Responses API |
-| **Messages** | `POST /v1/messages` | Anthropic Messages API |
-| **Embeddings** | `POST /v1/embeddings` | OpenAI-compatible embeddings |
-| **Images** | `POST /v1/images/generations` | Image generation |
-| **Rerank/Ranking** | `POST /v1/rerank` / `POST /v1/ranking` | NVIDIA NeMo Retriever |
-| **Engines** | `GET /v1/engines` | NVIDIA engine list |
-| **Events** | `GET /events` | NVIDIA SSE events |
-
-## Request Examples
-
-### Chat Completions (OpenAI)
-```bash
-curl -X POST http://localhost:9900/v1/chat/completions \
-  -H "Authorization: Bearer your-token" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "nvidia/llama-3.1-nemotron-70b-instruct",
-    "messages": [{"role": "user", "content": "Hello!"}],
-    "stream": true
-  }'
-```
-
-### Responses (OpenAI)
-```bash
-curl -X POST http://localhost:9900/v1/responses \
-  -H "Authorization: Bearer your-token" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "nvidia/llama-3.1-nemotron-70b-instruct",
-    "input": "Hello!",
-    "stream": true
-  }'
-```
-
-### Messages (Anthropic)
-```bash
-curl -X POST http://localhost:9900/v1/messages \
-  -H "Authorization: Bearer your-token" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "nvidia/llama-3.1-nemotron-70b-instruct",
-    "messages": [{"role": "user", "content": "Hello!"}],
-    "max_tokens": 100,
-    "stream": true
-  }'
-```
-
-### Canonical Model IDs
-Use `wrapper-<provider>/<model>` for explicit routing:
-- `wrapper-nvidia/nvidia/llama-3.1-nemotron-70b-instruct`
-- `wrapper-openrouter/anthropic/claude-3.5-sonnet`
-- `wrapper-nous/hermes-3-llama-3.1-70b`
+### Provider-Specific
+- **NVIDIA**: `/v1/rerank`, `/v1/images/*`, `/v1/ranking`, `/v1/engines`, `/events`
+- **OpenRouter**: `/catalog/*`, `/openrouter/keys/*` (management), `/mcp/*`
 
 ## Architecture
 
 ```
-┌─────────────┐     ┌──────────────┐     ┌─────────────────┐
-│   Client    │────▶│  Gateway     │────▶│  Key Pool       │
-│  (Any SDK)  │     │  (Router)    │     │  (Least Load)   │
-└─────────────┘     └──────┬───────┘     └────────┬────────┘
-                           │                      │
-                    ┌──────▼──────┐     ┌─────────▼────────┐
-                    │ Discovery   │     │  Provider      │
-                    │ (Protocol   │     │  (Native       │
-                    │  + Model)   │     │   Forwarding)  │
-                    └─────────────┘     └────────────────┘
-                           │
-                    ┌──────▼──────┐
-                    │ Translation │
-                    │ (6 converters)│
-                    └─────────────┘
+cmd/wrappers/main.go          # Entry point, config, lifecycle
+internal/
+├── config/                   # Config loading, validation, hot-reload
+├── gateway/                  # HTTP server, routing, middleware
+├── keypool/                  # Credential pool, least-effective-load, cooldown
+├── providers/                # Provider implementations
+│   ├── nvidia/               # NVIDIA NIM (native forwarding)
+│   ├── nous/                 # Nous Research (native forwarding)
+│   ├── openrouter/           # OpenRouter (native forwarding)
+│   ├── coarena/              # Frozen placeholder
+│   └── frozen/               # Frozen provider base
+├── streaming/                # SSE parsing, 22 modes, heartbeats
+├── compatibility/            # Cross-protocol translation
+├── discovery/                # Protocol/model discovery, plan compilation
+├── registry/                 # Model registry, outcome recording
+├── storage/                  # Response store (previous_response_id)
+├── telemetry/                # Prometheus metrics, persistence, logging
+└── common/                   # Auth, body guard, retry, cooldown
 ```
 
-### Core Components
+## Testing
 
-| Component | Responsibility |
-|-----------|----------------|
-| `internal/config` | Config loading, validation, hot reload (≤5s) |
-| `internal/gateway` | HTTP routing, translation, streaming |
-| `internal/keypool` | Key lifecycle, RPM, cooldown, selection |
-| `internal/storage` | Response store (previous_response_id) |
-| `internal/telemetry` | Prometheus metrics + persistence |
-| `internal/discovery` | Protocol/model discovery + plan cache |
-| `internal/compatibility` | Protocol translation (6 converters) |
-| `internal/streaming` | SSE parsing, native stream processing |
-| `internal/providers/*` | Provider implementations |
-
-## Configuration Reference
-
-### Global Settings
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `HOST` | `127.0.0.1` | Bind address |
-| `PORT` | `9900` | Listen port |
-| `BEARER_TOKEN` | required* | Client auth token |
-| `ADMIN_TOKEN` | optional | Admin API token |
-| `LOG_LEVEL` | `INFO` | Log level |
-| `DATA_DIR` | `./data` | Data directory |
-| `METRICS_ENABLED` | `true` | Enable Prometheus |
-| `METRICS_PERSIST_SEC` | `60` | Snapshot interval |
-| `REQUIRE_AUTH` | `true` | Require authentication |
-| `DISABLE_AUTH` | `false` | Disable auth (testing) |
-| `RATE_LIMIT_RPM` | `600` | Global rate limit |
-| `MAX_REQUEST_BYTES` | `10485760` | 10MB body limit |
-
-### Provider Settings (per provider: NVIDIA, NOUS, OPENROUTER, COARENA)
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `<PROVIDER>_ENABLED` | `false` | Enable provider |
-| `<PROVIDER>_BASE_URL` | provider default | API base URL |
-| `<PROVIDER>_API_KEY_N` | required | API keys (1-20) |
-| `<PROVIDER>_SOFT_LIMIT_RPM` | `30` | Soft RPM limit |
-| `<PROVIDER>_HARD_LIMIT_RPM` | `40` | Hard RPM limit |
-| `<PROVIDER>_KEY_COOLDOWN_MAX_SEC` | `300` | Max cooldown |
-| `<PROVIDER>_LOAD_SHEDDING_ENABLED` | `false` | Enable load shedding |
-
-### New Features (v1.0+)
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `LOAD_SHEDDING_ENABLED` | `false` | Global load shedding |
-| `INFLIGHT_SOFT_CAP` | `1000` | Max in-flight requests |
-| `RESPONSES_STORE_MAX_ENTRIES` | `200` | Response store capacity |
-| `RESPONSES_STORE_MAX_BYTES` | `33554432` | 32MB response store |
-| `RESPONSES_STORE_TTL_SEC` | `3600` | Response TTL |
-| `COMPATIBILITY_LAYER` | `1` | 1=OpenAI, 2=Anthropic, 3=Auto |
-| `COMPATIBILITY_PROBE_TTL_SEC` | `300` | Probe cache TTL |
-
-## Observability
-
-### Metrics (Prometheus)
-
-Key metrics exposed at `/metrics/prom`:
-
-```prometheus
-# Request counters (persisted)
-gateway_requests_total{provider="nvidia",surface="chat",method="POST",status="200"}
-
-# Error counters (persisted) - CRITICAL: increments for ALL error paths
-gateway_errors_total{provider="nvidia",surface="chat",type="upstream_error"}
-
-# Model outcomes per credential (persisted)
-gateway_model_outcomes_total{provider="nvidia",model="llama-3.1",credential_hash="abc...",outcome="success"}
-
-# Streaming metrics
-gateway_streaming_bytes_total{provider="nvidia",path="/chat/completions"}
-gateway_streaming_duration_seconds{provider="nvidia",path="/chat/completions"}
-
-# Key pool
-gateway_key_pool_size{provider="nvidia",status="available"}
-gateway_inflight_streams{provider="nvidia"}
-```
-
-### Structured Logging
-- JSON format via Zap
-- Trace IDs: `X-Request-ID` header propagated
-- No secrets: Keys hashed via HMAC-SHA256
-
-## Development
-
-### Run Tests
 ```bash
-# Unit tests
+# Unit + integration tests
 go test ./internal/...
 
-# Full matrix audit (240 checks)
-go test -run TestFullMatrixAudit ./tests/
+# Parity guards (cross-wrapper consistency)
+go test ./tests/parity/...
 
-# Simulation test (3974 combinations)
-go test -run TestSimulation ./internal/gateway/
+# Simulation tests (1M+ combinations)
+go test ./internal/gateway/... -run TestSimulation_1M_Combinations
+
+# Full test suite
+go test ./...
 ```
 
-### Build
+## Production Deployment
+
 ```bash
-go build -o wrappers-go ./cmd/wrappers
+# Systemd service
+cp systemd/wrappers-go.service /etc/systemd/system/
+systemctl enable --now wrappers-go
+
+# Docker
+docker build -t wrappers-go .
+docker run -d --env-file .env -p 9900:9900 wrappers-go
 ```
 
-### Hot Reload Testing
-```bash
-# Terminal 1: Start server
-go run ./cmd/wrappers
+## Contract Compliance
 
-# Terminal 2: Modify .env
-echo "NVIDIA_API_KEY_1=new-key" >> .env
+This implementation targets **WRAPPER_CONTRACT.md v3.2** compliance:
 
-# Terminal 3: Watch logs for reload (≤5s)
-```
-
-## Deployment
-
-### Systemd Service
-```ini
-# /etc/systemd/system/wrappers-go.service
-[Unit]
-Description=wrappers-go LLM Gateway
-After=network.target
-
-[Service]
-Type=simple
-User=wrappers
-WorkingDirectory=/opt/wrappers-go
-ExecStart=/opt/wrappers-go/wrappers-go -config /opt/wrappers-go/.env
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-### Docker
-```dockerfile
-FROM golang:1.21-alpine AS builder
-WORKDIR /app
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-RUN CGO_ENABLED=0 go build -o wrappers-go ./cmd/wrappers
-
-FROM alpine:3.18
-RUN apk add --no-cache ca-certificates sqlite-libs
-COPY --from=builder /app/wrappers-go /usr/local/bin/
-COPY --from=builder /app/.env /etc/wrappers-go/.env
-EXPOSE 9900
-ENTRYPOINT ["wrappers-go", "-config", "/etc/wrappers-go/.env"]
-```
-
-## Troubleshooting
-
-### Common Issues
-
-| Symptom | Cause | Solution |
-|---------|-------|----------|
-| 401 Unauthorized | Missing/invalid BEARER_TOKEN | Check `BEARER_TOKEN` in .env |
-| 429 Rate Limited | All keys exhausted | Add more API keys |
-| 503 No Provider | No keys available | Verify provider config |
-| 502 Bad Gateway | Upstream error | Check provider status |
-| Config not reloading | fsnotify not working | Check file permissions, use polling fallback |
-
-### Debug Commands
-```bash
-# Check key pool status
-curl -H "Authorization: Bearer <admin>" http://localhost:9900/admin/providers
-
-# View discovery state
-curl -H "Authorization: Bearer <admin>" http://localhost:9900/admin/discovery
-
-# Force config reload
-curl -X POST -H "Authorization: Bearer <admin>" http://localhost:9900/admin/config/reload
-```
+- ✅ Native protocol forwarding (§2.1, §9)
+- ✅ All-key retry with per-key cooldown (§2.2.2, §2.2.3)
+- ✅ Exactly-once in-flight accounting (§2.2.4)
+- ✅ Terminally complete translated streams (§2.2.5)
+- ✅ No unstructured tool leakage (§2.2.6)
+- ✅ Conversation continuity (§2.2.7, §6.3)
+- ✅ Transparent model choice (§2.2.8)
+- ✅ SDK-shaped errors (§2.2.9)
+- ✅ Streaming contract (§3): parsing, heartbeats, terminators, cleanup
+- ✅ Input handling (§4): non-object JSON rejection, max_tokens validation
+- ✅ Authentication (§5): fail-closed, byte-safe compare, exact public paths
+- ✅ Resource management (§6): three-axis store bounds, graceful drain, task registry
+- ✅ Shared modules (§7): no shadowing, parity mechanism
+- ✅ Cross-wrapper parity (§8): four CI guards
+- ✅ Configuration (§9): hot-swap API keys, env precedence, validation
+- ✅ Observability (§10): persistent metrics, error counters, request correlation
+- ✅ Testing gates (§11): 7 gates including simulation, SDK compat, soak
 
 ## License
 
-MIT License - See LICENSE file for details.
-
-## Contributing
-
-See CONTRACT.md for the project contract and contribution guidelines.
-
----
-
-**Status**: Production Ready ✅
-**Contract**: See CONTRACT.md
-**Audit**: See AUDIT_REPORT.md
+Internal use only.

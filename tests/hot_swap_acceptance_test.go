@@ -83,8 +83,8 @@ OPENROUTER_API_KEY=test-key-3
 	// Test 1: Add provider
 	t.Run("AddProvider", func(t *testing.T) {
 		newConfig := initialConfig + `
-COARENA_ENABLED=true
-COARENA_API_KEY=test-key-4
+BLACKBOX_ENABLED=true
+BLACKBOX_API_KEY=test-key-4
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -93,15 +93,15 @@ COARENA_API_KEY=test-key-4
 		start := time.Now()
 		// Wait for reload
 		for i := 0; i < 50; i++ {
-			if _, ok := gw.Providers()["coarena"]; ok {
+			if _, ok := gw.Providers()["blackbox"]; ok {
 				break
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
 		elapsed := time.Since(start)
 
-		if _, ok := gw.Providers()["coarena"]; !ok {
-			t.Errorf("Coarena provider not added after reload")
+		if _, ok := gw.Providers()["blackbox"]; !ok {
+			t.Errorf("Blackbox provider not added after reload")
 		}
 		if elapsed > 5*time.Second {
 			t.Errorf("Reload took %v, exceeds 5s bound", elapsed)

@@ -336,6 +336,44 @@ func (m *Metrics) RecordStreaming(provider, path string, duration time.Duration,
 	}
 }
 
+// RecordTranslation records a translation metric
+// Uses persisted counter tracker for values that survive restart (per WRAPPER_CONTRACT.md §10)
+func (m *Metrics) RecordTranslation(provider, from, to, status string) {
+	if !m.enabled {
+		return
+	}
+	labels := prometheus.Labels{
+		"provider": provider,
+		"from":     from,
+		"to":       to,
+		"status":   status,
+	}
+	// Increment both Prometheus counter and persisted tracker
+	if m.translationTracker != nil {
+		m.translationTracker.Increment(labels)
+	} else {
+		m.TranslationTotal.With(labels).Inc()
+	}
+}
+
+// RecordResponseStoreOp records a response store operation metric
+// Uses persisted counter tracker for values that survive restart (per WRAPPER_CONTRACT.md §10)
+func (m *Metrics) RecordResponseStoreOp(operation, status string) {
+	if !m.enabled {
+		return
+	}
+	labels := prometheus.Labels{
+		"operation": operation,
+		"status":    status,
+	}
+	// Increment both Prometheus counter and persisted tracker
+	if m.responseStoreTracker != nil {
+		m.responseStoreTracker.Increment(labels)
+	} else {
+		m.ResponseStoreOpsTotal.With(labels).Inc()
+	}
+}
+
 // startPersistence starts the background ticker for metrics persistence
 func (m *Metrics) startPersistence() {
 	m.persistWG.Add(1)
@@ -401,13 +439,15 @@ func (m *Metrics) Snapshot() []byte {
 	defer m.mu.Unlock()
 
 	snap := MetricsSnapshot{
-		Timestamp:    time.Now().Unix(),
-		Requests:     make(map[string]float64),
-		Errors:       make(map[string]float64),
-		ModelOuts:    make(map[string]float64),
-		StreamBytes:  make(map[string]float64),
-		StreamDur:    make(map[string]float64),
-		StreamDurCnt: make(map[string]float64),
+		Timestamp:        time.Now().Unix(),
+		Requests:         make(map[string]float64),
+		Errors:           make(map[string]float64),
+		ModelOuts:        make(map[string]float64),
+		StreamBytes:      make(map[string]float64),
+		StreamDur:        make(map[string]float64),
+		StreamDurCnt:     make(map[string]float64),
+		Translations:     make(map[string]float64),
+		ResponseStoreOps: make(map[string]float64),
 	}
 
 	// Get persisted counter values from trackers (these include all historical values)
@@ -422,6 +462,12 @@ func (m *Metrics) Snapshot() []byte {
 	}
 	if m.streamBytesTracker != nil {
 		snap.StreamBytes = m.streamBytesTracker.GetAllValues()
+	}
+	if m.translationTracker != nil {
+		snap.Translations = m.translationTracker.GetAllValues()
+	}
+	if m.responseStoreTracker != nil {
+		snap.ResponseStoreOps = m.responseStoreTracker.GetAllValues()
 	}
 
 	// Gather histogram metrics from Prometheus registry (for durations)
@@ -496,6 +542,12 @@ func (m *Metrics) LoadSnapshot(data []byte) error {
 	}
 	if m.streamBytesTracker != nil && snap.StreamBytes != nil {
 		m.streamBytesTracker.SetBaseValues(snap.StreamBytes)
+	}
+	if m.translationTracker != nil && snap.Translations != nil {
+		m.translationTracker.SetBaseValues(snap.Translations)
+	}
+	if m.responseStoreTracker != nil && snap.ResponseStoreOps != nil {
+		m.responseStoreTracker.SetBaseValues(snap.ResponseStoreOps)
 	}
 
 	m.mu.Lock()
