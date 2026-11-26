@@ -462,4 +462,14 @@ type CompletionTokensDetails struct {
 	ReasoningTokens int `json:"reasoning_tokens,omitempty"`
 }
 
+// ModelInfo represents a model with its metadata
+type ModelInfo struct {
+	ID          string                 `json:"id"`
+	Object      string                 `json:"object"`
+	Created     int64                  `json:"created"`
+	OwnedBy     string                 `json:"owned_by"`
+	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	Capabilities map[string]interface{} `json:"capabilities,omitempty"`
+}
+
 var ErrUnknownProvider = fmt.Errorf("unknown provider")

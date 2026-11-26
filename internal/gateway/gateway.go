@@ -27,8 +27,8 @@ import (
 	"github.com/smahud/wrappers-go/internal/discovery"
 	"github.com/smahud/wrappers-go/internal/keypool"
 	"github.com/smahud/wrappers-go/internal/providers"
-	"github.com/smahud/wrappers-go/internal/providers/coarena"
 	"github.com/smahud/wrappers-go/internal/providers/frozen"
+	"github.com/smahud/wrappers-go/internal/providers/coarena"
 	"github.com/smahud/wrappers-go/internal/providers/nous"
 	"github.com/smahud/wrappers-go/internal/providers/nvidia"
 	"github.com/smahud/wrappers-go/internal/providers/openrouter"
@@ -426,8 +426,6 @@ func (g *Gateway) initProviders() error {
 			prov, err = nous.NewNousProvider(pc, kp, g.logger, g.metrics, g.responseStore)
 		case "openrouter":
 			prov, err = openrouter.NewOpenRouterProvider(pc, kp, g.logger, g.metrics)
-		case "coarena":
-			prov, err = coarena.NewCoarenaProvider(pc, kp, g.logger, g.metrics)
 		case "blackbox":
 			prov = frozen.NewFrozenProvider("blackbox", g.logger)
 		case "opencode":
@@ -1444,6 +1442,7 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 				return
 			}
 		}
+		// Try Coarena native metadata
 		if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
 			meta, err := coarenaProv.GetModelMetadata(c.Request.Context(), modelID)
 			if err == nil {
@@ -1536,15 +1535,6 @@ func (g *Gateway) handleAPITags(c *gin.Context) {
 		}
 	}
 
-	// Try Coarena provider for Ollama-compatible tags
-	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-		tags, err := coarenaProv.GetOllamaTags(c.Request.Context())
-		if err == nil {
-			c.JSON(http.StatusOK, tags)
-			return
-		}
-	}
-
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
 	tags := make([]gin.H, 0, len(models))
@@ -1569,14 +1559,6 @@ func (g *Gateway) handleCapabilities(c *gin.Context) {
 		nousCaps, err := nousProv.GetCapabilities(c.Request.Context())
 		if err == nil {
 			caps["nous"] = nousCaps
-		}
-	}
-
-	// Try Coarena provider for detailed capabilities
-	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-		coarenaCaps, err := coarenaProv.GetCapabilities(c.Request.Context())
-		if err == nil {
-			caps["coarena"] = coarenaCaps
 		}
 	}
 
@@ -2837,9 +2819,9 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	var priority []string
 	switch clientProtocol {
 	case "responses", "messages":
-		priority = []string{"nous", "nvidia", "openrouter", "coarena"}
+		priority = []string{"nous", "nvidia", "openrouter"}
 	case "chat":
-		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
+		priority = []string{"nvidia", "openrouter", "nous"}
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2847,7 +2829,7 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	case "rerank", "ranking", "engines", "events":
 		priority = []string{"nvidia"}
 	default:
-		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
+		priority = []string{"nvidia", "openrouter", "nous"}
 	}
 	for _, name := range priority {
 		pc, ok := cfg.Providers[name]
@@ -2863,17 +2845,6 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 							plan = g.planCache.GetOrDefault("nous", clientProtocol, modelID, "")
 						}
 						return "nous", modelID, plan, nil
-					}
-				}
-			}
-			// For Coarena, check native discovery
-			if name == "coarena" {
-				if coarenaProv, ok := prov.(*coarena.CoarenaProvider); ok {
-					if coarenaProv.IsKnownModel(modelID) {
-						if g.planCache != nil {
-							plan = g.planCache.GetOrDefault("coarena", clientProtocol, modelID, "")
-						}
-						return "coarena", modelID, plan, nil
 					}
 				}
 			}
@@ -2908,9 +2879,9 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	var priority []string
 	switch surface {
 	case "responses", "messages":
-		priority = []string{"nous", "nvidia", "openrouter", "coarena"}
+		priority = []string{"nous", "nvidia", "openrouter"}
 	case "chat":
-		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
+		priority = []string{"nvidia", "openrouter", "nous"}
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2918,7 +2889,7 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	case "rerank", "ranking", "engines", "events":
 		priority = []string{"nvidia"}
 	default:
-		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
+		priority = []string{"nvidia", "openrouter", "nous"}
 	}
 
 	for _, name := range priority {
@@ -5026,10 +4997,6 @@ func (g *Gateway) handleProviderError(c *gin.Context, provider string, err error
 		return
 	}
 	if pe, ok := err.(*openrouter.ProviderError); ok {
-		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
-		return
-	}
-	if pe, ok := err.(*coarena.ProviderError); ok {
 		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
 		return
 	}

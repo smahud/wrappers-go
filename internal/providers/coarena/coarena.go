@@ -142,8 +142,7 @@ func (p *CoarenaProvider) UpdateConfig(cfg *config.ProviderConfig) error {
 		p.client.Timeout = cfg.StreamSockReadTimeout
 	}
 
-	return nil
-}
+	return nil}
 
 // ============================================================
 // Chat Completions

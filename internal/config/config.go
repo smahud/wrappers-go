@@ -308,9 +308,6 @@ func Load(envPath string) (*Config, error) {
 			StreamUsageTelemetry: getEnvBoolVal(prefix+"_STREAM_USAGE_TELEMETRY", false),
 			// OpenRouter specific
 			ManagementToken: getEnvVal(prefix+"_MANAGEMENT_TOKEN", ""),
-			// Coarena specific
-			ConcurrencyLimit:         getEnvIntVal(prefix+"_CONCURRENCY_LIMIT", 2),
-			StreamHeartbeatInterval: getEnvDurationVal(prefix+"_STREAM_HEARTBEAT_INTERVAL_SEC", 30*time.Second),
 			// Load shedding
 			LoadSheddingEnabled: getEnvBoolVal(prefix+"_LOAD_SHEDDING_ENABLED", false),
 		}
