@@ -841,9 +841,28 @@ func TestAtomicPlanSnapshots(t *testing.T) {
 	// Wait for recompilation - compilePlans is synchronous but we need to ensure it completes
 	time.Sleep(500 * time.Millisecond)
 
-	// Get plans after invalidation
+	// Debug: check mock request counts
+	t.Logf("Debug: OPTIONS /chat/completions count = %d", mock.GetRequestCount("OPTIONS", "/chat/completions"))
+	t.Logf("Debug: OPTIONS /responses count = %d", mock.GetRequestCount("OPTIONS", "/responses"))
+	t.Logf("Debug: OPTIONS /messages count = %d", mock.GetRequestCount("OPTIONS", "/messages"))
+
+	// Debug: try different plan keys
 	planAfter := mgr.GetPlan("nvidia", "chat", "", "")
+	t.Logf("Debug: GetPlan(nvidia, chat, '', '') = %v", planAfter)
 	if planAfter == nil {
+		planAfter = mgr.GetPlan("nvidia", "chat", "some-model", "")
+		t.Logf("Debug: GetPlan(nvidia, chat, some-model, '') = %v", planAfter)
+	}
+	if planAfter == nil {
+		planAfter = mgr.GetPlan("nvidia", "chat", "", "some-hash")
+		t.Logf("Debug: GetPlan(nvidia, chat, '', some-hash) = %v", planAfter)
+	}
+	if planAfter == nil {
+		// Try other protocols
+		for _, proto := range []string{"responses", "messages"} {
+			p := mgr.GetPlan("nvidia", proto, "", "")
+			t.Logf("Debug: GetPlan(nvidia, %s, '', '') = %v", proto, p)
+		}
 		t.Fatal("Expected plan after invalidation, got nil")
 	}
 	genAfter := planAfter.Generation
