@@ -475,8 +475,7 @@ func (m *Manager) refreshProvider(ctx context.Context, provider string, pc *conf
 	defer release(nil)
 
 	// Update prober with fresh key
-	if m.logger.Debug("discoverProtocol called", zap.String("provider", provider), zap.String("protocol", protocol))
-	prober, ok := m.providerProbers[provider]; ok {
+	if prober, ok := m.providerProbers[provider]; ok {
 		prober.config.APIKey = key.APIKey
 	}
 
@@ -486,7 +485,6 @@ func (m *Manager) refreshProvider(ctx context.Context, provider string, pc *conf
 	}
 
 	// 2. Probe protocols if enabled
-	m.logger.Debug("EnableProbing check", zap.Bool("enabled", m.discConfig.EnableProbing))
 	if m.discConfig.EnableProbing {
 		protocols := []string{"chat", "responses", "messages"}
 		for _, protocol := range protocols {
@@ -575,7 +573,6 @@ func (m *Manager) recordCapabilityFromCatalog(provider, protocol, model, credent
 }
 
 func (m *Manager) discoverProtocol(ctx context.Context, provider, protocol string, key *keypool.Key) {
-	m.logger.Debug("discoverProtocol called", zap.String("provider", provider), zap.String("protocol", protocol))
 	prober, ok := m.providerProbers[provider]
 	if !ok {
 		// No prober available, fall back to config-based
@@ -808,6 +805,14 @@ func (m *Manager) InvalidateProvider(provider string) {
 	}
 
 	// Phase 3: Re-discover the invalidated provider to repopulate capabilities
+	// Reset probe budget for this provider
+	if prober, ok := m.providerProbers[provider]; ok {
+		prober.GetBudgetStatus()
+		prober.ResetBudget()
+		prober.GetBudgetStatus()
+	} else {
+		m.logger.Warn("No prober found for provider during invalidation", zap.String("provider", provider))
+	}
 	ctx := context.Background()
 	cfg := m.config.Snapshot()
 	if pc, ok := cfg.Providers[provider]; ok && pc.Enabled {
