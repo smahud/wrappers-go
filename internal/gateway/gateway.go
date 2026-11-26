@@ -37,8 +37,53 @@ import (
 	"go.uber.org/zap"
 )
 
-// Metrics are now registered in the telemetry package to ensure they appear on /metrics/prom
-// See internal/telemetry/telemetry.go for metric definitions
+var (
+	requestCounter = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_requests_total",
+		Help: "Total number of requests",
+	}, []string{"provider", "surface", "method", "status"})
+
+	requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "gateway_request_duration_seconds",
+		Help:    "Request duration in seconds",
+		Buckets: prometheus.DefBuckets,
+	}, []string{"provider", "surface"})
+
+	inFlightStreams = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "gateway_inflight_streams",
+		Help: "Number of in-flight streaming requests",
+	}, []string{"provider"})
+
+	keyPoolSize = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "gateway_key_pool_size",
+		Help: "Number of keys in pool",
+	}, []string{"provider", "status"})
+
+	discoveryCounter = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_discovery_total",
+		Help: "Total number of discovery operations",
+	}, []string{"provider", "result"})
+
+	planCacheHits = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_plan_cache_hits_total",
+		Help: "Number of route plan cache hits",
+	}, []string{"provider"})
+
+	planCacheMisses = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_plan_cache_misses_total",
+		Help: "Number of route plan cache misses",
+	}, []string{"provider"})
+
+	translationCounter = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_translation_total",
+		Help: "Total number of translations performed",
+	}, []string{"provider", "from", "to", "status"})
+
+	responseStoreOps = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "gateway_response_store_ops_total",
+		Help: "Response store operations",
+	}, []string{"operation", "status"})
+)
 
 // Gateway is the main HTTP gateway
 type Gateway struct {
@@ -260,7 +305,6 @@ func NewTestGateway(t *testing.T, cfg *config.Config, mockProviders map[string]p
 	router.Use(cors.Default())
 	router.Use(requestIDMiddleware())
 	router.Use(processTimeMiddleware())
-	router.Use(metricsMiddleware())
 
 	logger := telemetry.NewLogger("DEBUG")
 	metrics := telemetry.NewMetrics(false, cfg.DataDir, cfg.MetricsPersistSec)
@@ -296,6 +340,9 @@ func NewTestGateway(t *testing.T, cfg *config.Config, mockProviders map[string]p
 		compatibilityLayer:       cfg.CompatibilityLayer,
 		compatibilityProbeTTLSec: cfg.CompatibilityProbeTTLSec,
 	}
+
+	// Add metrics middleware (now that gateway exists)
+	router.Use(gw.metricsMiddleware())
 
 	// Initialize key pools (needed for auth and rate limiting)
 	for name, pc := range cfg.Providers {
@@ -1536,8 +1583,8 @@ func (g *Gateway) handleChatCompletionsUnified(c *gin.Context, forceStream bool)
 	}()
 
 	if isStream {
-		inFlightStreams.WithLabelValues(provider).Inc()
-		defer inFlightStreams.WithLabelValues(provider).Dec()
+		g.incInFlightStreams(provider)
+		defer g.decInFlightStreams(provider)
 	}
 
 	start := time.Now()
@@ -1657,8 +1704,8 @@ func (g *Gateway) handleResponsesUnified(c *gin.Context, forceStream bool) {
 	}()
 
 	if isStream {
-		inFlightStreams.WithLabelValues(provider).Inc()
-		defer inFlightStreams.WithLabelValues(provider).Dec()
+		g.incInFlightStreams(provider)
+		defer g.decInFlightStreams(provider)
 	}
 
 	start := time.Now()
@@ -1709,9 +1756,9 @@ func (g *Gateway) handleResponsesUnified(c *gin.Context, forceStream bool) {
 				go func(ctx context.Context, store *storage.ResponseStore, tenant, provider, model, responseID string, respData map[string]interface{}) {
 					if err := store.Store(ctx, tenant, provider, model, responseID, respData); err != nil {
 						g.logger.Error("Async response store failed", zap.Error(err))
-						responseStoreOps.WithLabelValues("store", "error").Inc()
+						g.recordResponseStoreOp("store", "error")
 					} else {
-						responseStoreOps.WithLabelValues("store", "success").Inc()
+						g.recordResponseStoreOp("store", "success")
 					}
 				}(c.Request.Context(), g.responseStore, tenant, provider, modelID, resp.ID, map[string]interface{}{
 					"id":     resp.ID,
@@ -1751,9 +1798,9 @@ func (g *Gateway) handleResponsesUnified(c *gin.Context, forceStream bool) {
 			go func(ctx context.Context, store *storage.ResponseStore, tenant, provider, model, responseID string, respData map[string]interface{}) {
 				if err := store.Store(ctx, tenant, provider, model, responseID, respData); err != nil {
 					g.logger.Error("Async response store failed", zap.Error(err))
-					responseStoreOps.WithLabelValues("store", "error").Inc()
+					g.recordResponseStoreOp("store", "error")
 				} else {
-					responseStoreOps.WithLabelValues("store", "success").Inc()
+					g.recordResponseStoreOp("store", "success")
 				}
 			}(c.Request.Context(), g.responseStore, tenant, provider, modelID, resp.ID, map[string]interface{}{
 				"id":     resp.ID,
@@ -1780,10 +1827,10 @@ func (g *Gateway) handleGetResponse(c *gin.Context) {
 		entry, err := g.responseStore.Get(c.Request.Context(), tenant, responseID)
 		if err == nil && entry != nil {
 			c.JSON(http.StatusOK, entry.Response)
-			responseStoreOps.WithLabelValues("get", "success").Inc()
+			g.recordResponseStoreOp("get", "success")
 			return
 		}
-		responseStoreOps.WithLabelValues("get", "miss").Inc()
+		g.recordResponseStoreOp("get", "miss")
 	}
 
 	// Fallback to provider
@@ -1819,7 +1866,7 @@ func (g *Gateway) handleDeleteResponse(c *gin.Context) {
 	// Delete from response store
 	if g.responseStore != nil {
 		if err := g.responseStore.Delete(c.Request.Context(), tenant, responseID); err == nil {
-			responseStoreOps.WithLabelValues("delete", "success").Inc()
+			g.recordResponseStoreOp("delete", "success")
 		}
 	}
 
@@ -1923,8 +1970,8 @@ func (g *Gateway) handleMessagesUnified(c *gin.Context, forceStream bool) {
 	}()
 
 	if isStream {
-		inFlightStreams.WithLabelValues(provider).Inc()
-		defer inFlightStreams.WithLabelValues(provider).Dec()
+		g.incInFlightStreams(provider)
+		defer g.decInFlightStreams(provider)
 	}
 
 	start := time.Now()
@@ -2382,8 +2429,10 @@ func (g *Gateway) handleEvents(c *gin.Context) {
 		g.drainWG.Done()
 	}()
 
-	inFlightStreams.WithLabelValues(provider).Inc()
-	defer inFlightStreams.WithLabelValues(provider).Dec()
+	if g.metrics != nil {
+		g.metrics.IncInFlightStreams(provider)
+	}
+	defer g.decInFlightStreams(provider)
 
 	start := time.Now()
 	var respErr error
@@ -2671,9 +2720,9 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 				if g.planCache != nil {
 					plan = g.planCache.GetOrDefault(provider, clientProtocol, upstreamID, "")
 					if plan != nil {
-						planCacheHits.WithLabelValues(provider).Inc()
+						g.recordPlanCacheHit(provider)
 					} else {
-						planCacheMisses.WithLabelValues(provider).Inc()
+						g.recordPlanCacheMiss(provider)
 					}
 				}
 				return provider, upstreamID, plan, nil
@@ -2693,7 +2742,7 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 			if plan != nil {
 				planCacheHits.WithLabelValues(provider).Inc()
 			} else {
-				planCacheMisses.WithLabelValues(provider).Inc()
+				g.recordPlanCacheMiss(provider)
 			}
 		}
 		return provider, upstreamID, plan, nil
@@ -5051,4 +5100,67 @@ func (g *Gateway) InFlight() int64 {
 // Config returns the current configuration snapshot
 func (g *Gateway) Config() *config.Config {
 	return g.config
+}
+
+// Metrics helper methods - delegate to telemetry package
+// These replace the global metrics variables that were removed
+
+func (g *Gateway) incInFlightStreams(provider string) {
+	if g.metrics != nil {
+		g.metrics.IncInFlightStreams(provider)
+	}
+}
+
+func (g *Gateway) decInFlightStreams(provider string) {
+	if g.metrics != nil {
+		g.metrics.DecInFlightStreams(provider)
+	}
+}
+
+func (g *Gateway) setKeyPoolSize(provider, status string, value float64) {
+	if g.metrics != nil {
+		g.metrics.SetKeyPoolSize(provider, status, value)
+	}
+}
+
+func (g *Gateway) incKeyPoolSize(provider, status string) {
+	if g.metrics != nil {
+		g.metrics.IncKeyPoolSize(provider, status)
+	}
+}
+
+func (g *Gateway) decKeyPoolSize(provider, status string) {
+	if g.metrics != nil {
+		g.metrics.DecKeyPoolSize(provider, status)
+	}
+}
+
+func (g *Gateway) recordTranslation(provider, from, to, status string) {
+	if g.metrics != nil {
+		g.metrics.RecordTranslation(provider, from, to, status)
+	}
+}
+
+func (g *Gateway) recordResponseStoreOp(operation, status string) {
+	if g.metrics != nil {
+		g.metrics.RecordResponseStoreOp(operation, status)
+	}
+}
+
+func (g *Gateway) recordDiscovery(provider, result string) {
+	if g.metrics != nil {
+		g.metrics.DiscoveryTotal.WithLabelValues(provider, result).Inc()
+	}
+}
+
+func (g *Gateway) recordPlanCacheHit(provider string) {
+	if g.metrics != nil {
+		g.metrics.PlanCacheHits.WithLabelValues(provider).Inc()
+	}
+}
+
+func (g *Gateway) recordPlanCacheMiss(provider string) {
+	if g.metrics != nil {
+		g.metrics.PlanCacheMisses.WithLabelValues(provider).Inc()
+	}
 }

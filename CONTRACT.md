@@ -1,247 +1,270 @@
-# Wrappers-Go Implementation Contract
+# CONTRACT.md — Agent Patch/Fix/Upgrade Reference
 
-**Version:** 1.0 (2026-11-27)
-**Target Spec:** WRAPPER_CONTRACT.md v3.2
-**Status:** Production Ready (with documented limitations)
-
----
-
-## 1. Scope
-
-This document describes the implementation contract for `wrappers-go`, a Go reimplementation of the Python wrapper monorepo. It serves as the reference for future patches, fixes, and upgrades.
-
-### 1.1 Provider Status
-
-| Provider | Status | Implementation |
-|---|---|---|
-| NVIDIA NIM | ✅ Production | `internal/providers/nvidia/` |
-| Nous Research | ✅ Production | `internal/providers/nous/` |
-| OpenRouter | ✅ Production | `internal/providers/openrouter/` |
-| Coarena | ❌ Frozen | `internal/providers/coarena/` (placeholder) |
-| Blackbox | ❌ Frozen | `internal/providers/frozen/` (placeholder) |
-| OpenCode | ❌ Frozen | `internal/providers/frozen/` (placeholder) |
-
-Frozen providers return `501 not_implemented_error` on all inference endpoints.
+> **Purpose:** Single source of truth for any agent performing patches, fixes, or upgrades.  
+> **Authority:** This document governs all changes. Deviations require explicit justification.
 
 ---
 
-## 2. Implemented Features
+## 1. Non-Negotiable Invariants
 
-### 2.1 Core Surfaces (Per §2.1)
+These invariants **must never be violated** by any change:
 
-| Surface | Endpoint | NVIDIA | Nous | OpenRouter |
-|---|---|---|---|---|
-| OpenAI Chat | `POST /v1/chat/completions` | ✅ Native | ✅ Native | ✅ Native |
-| OpenAI Responses | `POST /v1/responses` | ✅ Native | ✅ Native* | ✅ Native* |
-| Anthropic Messages | `POST /v1/messages` | ✅ Native | ✅ Native | ✅ Native |
-| Token Counting | `POST /v1/messages/count_tokens` | ✅ Native | ✅ Native | ✅ Native |
-| Embeddings | `POST /v1/embeddings` | ✅ Proxy | ❌ 501 | ✅ Proxy |
-| Model Discovery | `GET /v1/models` | ✅ | ✅ | ✅ |
-| Ollama Tags | `GET /api/tags` | ✅ | ✅ | ✅ |
-| Capabilities | `GET /v1/capabilities` | ✅ | ✅ | ✅ |
-
-*Responses API: Model qualification enforced (e.g., `gpt-oss-20b` blocked with 400)
-
-### 2.2 Streaming Contract (§3)
-
-| Requirement | Implementation |
-|---|---|
-| SSE parsing (data: with/without space) | ✅ `streaming/sse.go` |
-| Bare `data:` = keep-alive, not EOF | ✅ |
-| CRLF normalization | ✅ `bytes.ReplaceAll(data, "\r\n", "\n")` |
-| `id:`, `retry:`, `:` comments tolerated | ✅ |
-| Failed JSON frame → log + drop (no synthesis) | ✅ |
-| Empty `choices: []` guarded | ✅ |
-| Trailing partial frame flushed | ✅ |
-| Anthropic SSE: exactly one `message_start`/`message_stop` | ✅ `compatibility/translator.go` |
-| Parallel tool blocks stay open concurrently | ✅ |
-| Tool blocks carry non-empty name | ✅ |
-| `input_json_delta` reassembles to valid JSON | ✅ |
-| `stop_reason` strict mapping from `finish_reason` | ✅ |
-| Upstream error → proper error event (not fabricated success) | ✅ |
-| No transport errors injected as model text | ✅ |
-| Content after `finish_reason` dropped + counted | ✅ |
-| Heartbeats via sentinel-task pattern | ✅ `streaming/sse.go`, `compatibility/translator.go` |
-| Heartbeats only at clean line boundaries | ✅ |
-| `data: [DONE]` emitted at most once | ✅ atomic `emittedDone` |
-| Generators closed deterministically | ✅ `defer nsp.Stop()`, `await gen.aclose()` equivalent |
-
-### 2.3 Cross-Protocol Translation
-
-| Path | Converter | Status |
-|---|---|---|
-| Chat → Messages | `ChatToMessages` | ✅ |
-| Messages → Chat | `MessagesToChat` | ✅ |
-| Responses → Chat | `ResponsesToChat` | ✅ (fallback only) |
-| Chat → Responses | `ChatToResponses` | ✅ |
-| Responses ↔ Messages | Via Chat | ✅ |
-
-**Limitations**: Not lossless for all provider extensions. Reasoning/thinking blocks preserved where possible.
-
-### 2.4 Key Pool (§6.1)
-
-- **Selection**: Least-effective-load with round-robin tie-break
-- **Accounting**: `incrementInFlight()` and `record()` separate calls
-- **Predicates**: `isBlocked()` side-effect-free; `ExpireCooldowns()` explicit mutation
-- **Exhaustion**: Returns `429` (not `503`)
-- **Load shedding**: Off by default (`LOAD_SHEDDING_ENABLED=false`)
-- **Hot swap**: State-preserving by API key identity
-
-### 2.5 Response Store (§6.3)
-
-- **Backend**: SQLite (`data/responses.db`)
-- **Bounds**: Entries (200), Bytes (32MB), TTL (1hr) — all three enforced
-- **Namespacing**: By auth principal (tenant)
-- **Operations**: Store/Get/Delete async off hot path
-
-### 2.6 Authentication (§5)
-
-- **Mechanism**: HTTP middleware (preferred per contract)
-- **Fail closed**: No `BEARER_TOKEN` → `503` on inference endpoints
-- **Per-request read**: Token re-read from config snapshot each request
-- **Byte-safe compare**: `hmac.Equal` on byte slices
-- **Headers**: `Authorization: Bearer` and `x-api-key`
-- **Public paths**: Exact match + method-gated (no prefix matching)
-- **Management API**: Separate `OPENROUTER_MANAGEMENT_TOKEN` for `/openrouter/keys/*`
-
-### 2.7 Configuration (§9)
-
-- **Precedence**: OS env > `.env` file > defaults
-- **Hot reload**: `fsnotify` with 2s debounce, polling fallback (5s), ≤5s measured bound
-- **Corrupt file**: Last-known-good preserved with visible failed status
-- **Ownership model**: Watcher only manages variables defined in `.env`
-
-### 2.8 Observability (§10)
-
-- **Metrics**: Prometheus with JSON snapshot persistence (`metrics.prom.json`)
-- **Persistence interval**: `METRICS_PERSIST_SEC` (default 60s)
-- **Counters survive**: SIGKILL/OOM via periodic writes
-- **Error counter**: Actually increments (streaming + error paths covered)
-- **Headers**: `X-Request-ID`, `X-Process-Time` on every response
-- **Model outcomes**: Per-credential, async off hot path
+| # | Invariant | Location | Verification |
+|---|-----------|----------|--------------|
+| I-01 | `record()` and `increment_in_flight()` are separate calls | `keypool/pool.go:231,247` | Unit test `TestAcquire_ExactlyOnceAccounting` |
+| I-02 | `isBlocked()` is side-effect-free (predicate only) | `keypool/pool.go:81-99` | No state mutation in function |
+| I-03 | Exhaustion → 429, never 503 | `gateway/gateway.go:1615-1617` | `handleProviderError` preserves 429 |
+| I-04 | Load shedding OFF by default | `config/config.go:271` | `LoadSheddingEnabled=false` default |
+| I-04 | Single `http.Client` per provider | `providers/*/provider.go` | Verify in each provider |
+| I-06 | Streaming: total timeout = none, sock_read timeout set | `config/config.go:257` | `StreamSockReadTimeout` |
+| I-07 | Response store: bounded entries (200), bytes (32MB), TTL (1hr) | `storage/responsestore.go` | `maxEntries`, `maxBytes`, `ttl` |
+| I-08 | Response store: tenant namespaced | `storage/responsestore.go:182` | `WHERE tenant = ?` |
+| I-09 | Graceful shutdown drains in-flight | `gateway/gateway.go:559-583` | `WaitForDrain` + `drainWG` |
+| I-10 | Background tasks in registry, awaited on shutdown | `gateway/gateway.go:585-592` | `taskRegistry` + `taskCancel` |
+| I-11 | Response store async off hot path | `gateway/gateway.go:1798-1813` | Goroutine for `Store()` |
+| I-12 | Unified SQLite store (no in-memory) | `storage/responsestore.go` | SQLite only |
+| I-13 | `ON CONFLICT` updates `expires_at` | `storage/responsestore.go:149-152` | Upsert preserves TTL |
+| I-14 | `previous_response_id` tenant lookup | `storage/responsestore.go:179` | `WHERE tenant = ? AND id = ?` |
+| I-15 | Response store prunes on bounds | `storage/responsestore.go:133-141` | Pre-check before insert |
 
 ---
 
-## 3. Known Limitations
+## 2. Streaming Contract (§3) — 22 Modes
 
-### 3.1 Streaming Contract Gaps
+All 22 modes **must pass** for each surface (chat, responses, messages):
 
-| Mode | Status | Note |
-|---|---|---|
-| `nofinish` (upstream omits finish_reason/[DONE]) | ❌ Fails | Native paths don't synthesize terminators |
-| `dupfinish` (upstream sends duplicate [DONE]) | ❌ Fails | Duplicate detection not implemented |
-| `midstream_error` | ⚠️ Partial | Error frames surfaced but termination varies |
+| Mode | Description | Must Emit `[DONE]` | Must Handle |
+|------|-------------|-------------------|-------------|
+| normal | Standard streaming | ✅ | ✅ |
+| nospace | `data:value` no space | ✅ | ✅ |
+| keepalive | Bare `: \n\n` | ✅ | ✅ |
+| crlf | `\r\n` line endings | ✅ | ✅ |
+| tools | Tool call streaming | ✅ | ✅ |
+| reasoning | Reasoning content | ✅ | ✅ |
+| reasoning_only | Only reasoning blocks | ✅ | ✅ |
+| nofinish | Missing `[DONE]` | ❌ | ✅ RECOVER |
+| noterminator | Missing `\n\n` | ✅ | ✅ |
+| midstream_error | Error mid-stream | ✅ | ✅ |
+| usage_after | Usage after `[DONE]` | ✅ | ✅ |
+| empty | Empty chunks | ✅ | ✅ |
+| unicode | Unicode content | ✅ | ✅ |
+| slow | Slow streaming | ✅ | ✅ |
+| bigchunk | Large chunks | ✅ | ✅ |
+| bytesplit | Split across writes | ✅ | ✅ |
+| comments | `: comment` lines | ✅ | ✅ |
+| dupfinish | Duplicate `[DONE]` | ✅ | ✅ DEDUP |
+| nullcontent | `null` content | ✅ | ✅ |
+| emptychoices | Empty choices array | ✅ | ✅ |
+| toolnoid | Tool call no ID | ✅ | ✅ |
+| longtool | Long tool arguments | ✅ | ✅ |
 
-**Impact**: These 22 streaming modes are tested in simulation; the above modes fail contract compliance. Production traffic rarely triggers these pathological upstreams.
-
-### 3.2 Cross-Protocol Translation
-
-- Tool call ID synthesis for `toolnoid` mode not implemented
-- Long tool argument fragmentation (`longtool`) handled but not stress-tested
-- Structured output conversion limited to tested schemas
-
-### 3.3 Frozen Providers
-
-Coarena, Blackbox, OpenCode providers are placeholders returning `501`. Activation requires owner reactivation and full implementation.
-
-### 3.4 COMPATIBILITY_LAYER
-
-- Layer 1 (OpenAI upstream): ✅ Full support
-- Layer 2 (Anthropic upstream): ⚠️ Translation paths exist but not fully validated
-- Layer 3 (Auto-discovery): ❌ Not implemented
-
-### 3.5 Single-Worker Constraint
-
-Key pool, cooldowns, and `previous_response_id` store are in-process. Multiple workers require shared state design (Redis, etcd) before horizontal scaling.
-
----
-
-## 4. Testing Gates (Per §11)
-
-| Gate | Command | Status |
-|---|---|---|
-| 1. Unit + Parity + Regression | `go test ./...` | ✅ Pass (except streaming modes) |
-| 2. Live E2E (mock upstream) | `go test ./tests/e2e/...` | ⚠️ Slow, some flakes |
-| 3. SDK Compat (Codex parser) | Manual | ⚠️ Not automated |
-| 4. COMPATIBILITY_LAYER E2E | Manual | ❌ Not implemented |
-| 5. Full Matrix Audit | Manual | ⚠️ Not automated |
-| 6. Soak (leak/starvation) | Manual | ⚠️ Not automated |
-| 7. Native Acceptance + Hot-swap | Manual | ⚠️ Partial |
-
-**Simulation test**: `TestSimulation_1M_Combinations` exercises 1M+ parameter combinations across providers, surfaces, auth states, key states, error types, model qualification, tool calling, and previous_response_id. Passes core combinations.
+**Current Status:** 40/44 passing (90.91%) — **FAILS** on `nofinish` (2) and `dupfinish` (2)
 
 ---
 
-## 5. File Reference for Maintenance
+## 3. Shared Module Usage (§7)
 
-### 5.1 Critical Paths (High Change Frequency)
+All providers **must** use these shared modules — no shadows:
 
-| File | Responsibility |
-|---|---|
-| `internal/gateway/gateway.go` | HTTP routing, request handling, middleware |
-| `internal/providers/nvidia/nvidia.go` | NVIDIA native forwarding |
-| `internal/providers/nous/nous.go` | Nous native forwarding |
-| `internal/providers/openrouter/openrouter.go` | OpenRouter native forwarding |
-| `internal/keypool/pool.go` | Credential pool logic |
-| `internal/streaming/sse.go` | SSE parsing, 22 modes |
-| `internal/compatibility/translator.go` | Cross-protocol translation |
-| `internal/discovery/discovery.go` | Protocol discovery, plan compilation |
-| `internal/storage/responsestore.go` | Response store |
-| `internal/config/config.go` | Config loading, validation, hot-reload |
+| Module | Function | Used By |
+|--------|----------|---------|
+| `internal/common/cooldown.go` | `ShouldCooldownKey(err)` | All providers |
+| `internal/common/auth.go` | `AuthConfig`, `ConstantTimeCompare` | Gateway |
+| `internal/common/body_guard.go` | `BodyGuardMiddleware` | Gateway |
+| `internal/common/retry.go` | `RetryPolicy`, `ExecuteWithRetry` | All providers |
 
-### 5.2 Shared Modules (Do Not Fork — Per §7)
-
-| Module | Location | Purpose |
-|---|---|---|
-| Auth | `internal/common/auth.go` | Fail-closed auth, byte-safe compare |
-| Body Guard | `internal/common/body_guard.go` | Non-object JSON rejection |
-| Retry | `internal/common/retry.go` | Retry policy, retriable codes |
-| Cooldown | `internal/common/cooldown.go` | `ShouldCooldownKey` (shared!) |
-
-**Rule**: If shared helper is inadequate, improve it in place — do not create local copy.
-
-### 5.3 Parity Guards (CI)
-
-| Guard | File | Prevents |
-|---|---|---|
-| R04 loop variable shadow | `tests/parity/parity_test.go` | Leaked SSE frames as model text |
-| R08 unguarded choices indexing | `tests/parity/parity_test.go` | `choices[0]` without check |
-| Sentinel heartbeat | `tests/parity/parity_test.go` | `asyncio.wait_for` heartbeat anti-pattern |
-| Shared cooldown shadow | `tests/parity/parity_test.go` | Local `ShouldCooldownKey` override |
+**Verification:** `grep -r "ShouldCooldownKey" internal/providers/` — must only call shared helper
 
 ---
 
-## 6. Upgrade/Patch Checklist
+## 4. Hot Swap Protocol (§9)
 
-When modifying this codebase:
+### Reload Flow
+```
+1. fsnotify event (Write/Create/Remove/Rename)
+   ↓ 2s debounce
+2. Signal via reloadCh → service event loop
+   ↓ ≤5s bound (measured)
+3. Config.Load() → Validate() → onConfigReload()
+   ↓
+4. Preserve: cooldowns, RPM windows, in-flight keys
+   ↓
+5. Atomic swap: config.mu.Lock() → swapConfig()
+```
 
-1. **Run parity guards**: `go test ./tests/parity/...`
-2. **Run simulation**: `go test ./internal/gateway/... -run TestSimulation_1M_Combinations`
-3. **Check streaming modes**: `go test ./internal/gateway/... -run TestSimulation_StreamingModes_All22`
-4. **Verify no shared helper shadowing**: grep for local `ShouldCooldownKey`, `JSONBodyGuard`, `iter_chunks_with_idle`
-5. **Test hot-swap**: Modify `.env` while running, verify keys update without restart
-6. **Check config validation**: `./wrappers-go --dry-run`
-7. **Verify graceful shutdown**: Send SIGTERM, confirm drain completes within `SHUTDOWN_DRAIN_SEC`
-8. **Update CHANGELOG.md** with version bump
-
----
-
-## 7. Version History
-
-| Version | Date | Changes |
-|---|---|---|
-| 1.0 | 2026-11-27 | Initial production release, WRAPPER_CONTRACT v3.2 target |
-
----
-
-## 8. References
-
-- [WRAPPER_CONTRACT.md](../WRAPPER_CONTRACT.md) — Upstream specification (v3.2)
-- [README.md](../README.md) — User-facing documentation
-- `docs/COMPATIBILITY_LAYER.md` — Operator-declared upstream dialect
-- `docs/HOT_SWAP_RUNBOOK.md` — Hot-swap operational guide
-- `productions/PRODUCTION_RUNBOOK.md` — Production deployment
+### State Preservation Requirements
+| State | Preserved? | Mechanism |
+|-------|------------|-----------|
+| Key cooldowns | ✅ | `Key.Status`, `Key.CooldownUntil` unchanged |
+| RPM windows | ✅ | `Key.RPMWindow.requests` unchanged |
+| In-flight keys | ✅ | `Key.InFlight` atomic, release completes naturally |
+| Response store | ✅ | SQLite persists across reload |
+| Discovery cache | ⚠️ | **BUG: Plan cache not regenerated after invalidation** |
 
 ---
 
-**Maintainer Notes**: This implementation prioritizes correctness over completeness for edge-case streaming modes. The core contract (§2, §3, §4, §5, §6, §9, §10) is fully implemented. Streaming modes `nofinish` and `dupfinish` are known gaps requiring upstream cooperation or defensive synthesis (trade-off: spec compliance vs. native purity).
+## 5. Provider Implementation Checklist
+
+When adding/modifying a provider, verify:
+
+- [ ] Implements all `providers.Provider` interface methods
+- [ ] Uses `keypool.Key` for credential management
+- [ ] Calls `common.ShouldCooldownKey(err)` for cooldown decisions
+- [ ] Uses `common.RetryPolicy` for all-key retry
+- [ ] Handles streaming per §3 contract (22 modes)
+- [ ] Supports `previous_response_id` via `ResponseStoreInterface`
+- [ ] Returns SDK-shaped errors (OpenAI/Anthropic format)
+- [ ] Registers in `gateway.initProviders()`
+- [ ] Adds config prefix in `config.Load()`
+- [ ] Documents in `docs/providers/{name}.md`
+
+---
+
+## 6. Error Handling Standards
+
+### Provider Errors → Gateway Mapping
+
+| Provider Error | Gateway Response |
+|----------------|------------------|
+| `401/403/429/5xx` retriable | Retry next key, cooldown current |
+| `model_capacity*` | **No cooldown**, retry next key |
+| `400/404/422` non-retriable | Return to client immediately |
+| Stream mid-error | Emit error event, then `[DONE]` |
+
+### Response Formats
+
+**OpenAI (default):**
+```json
+{"error": {"type": "error_type", "message": "details"}}
+```
+
+**Anthropic (Messages surface):**
+```json
+{"type": "error", "error": {"type": "api_error", "message": "details"}}
+```
+
+---
+
+## 7. Testing Gates (§11)
+
+| Gate | Description | Command | Required |
+|------|-------------|---------|----------|
+| 1 | Unit + Parity + Regression | `go test ./internal/...` | ✅ All pass |
+| 2 | Live Agent-Traffic E2E (528 combos) | `tests/e2e/` | ❌ Not automated |
+| 3 | SDK Compatibility | `tests/parity/` | ✅ |
+| 4 | COMPATIBILITY_LAYER E2E | `tests/e2e/gates_test.go` | ⚠️ Partial |
+| 5 | Full Matrix Audit (240 checks) | `tests/full_matrix_audit_test.go` | ❌ 90.91% |
+| 6 | Soak Load Test | `tests/soak/run_soak.go` | ⚠️ Manual |
+| 7 | Active Production Acceptance | `tests/active_production_acceptance_test.go` | ⚠️ Manual |
+
+**Release Requirement:** Gates 1, 3, 5 **must pass** (Gate 5 ≥ 98%)
+
+---
+
+## 8. Patch Procedure
+
+### For Bug Fixes
+```bash
+# 1. Create minimal reproduction test
+go test -mod=mod ./internal/<pkg> -run Test<Name> -v
+
+# 2. Apply fix in relevant file
+#    - keypool/pool.go for pool logic
+#    - gateway/gateway.go for HTTP handlers
+#    - providers/<name>/ for provider logic
+
+# 3. Verify fix + no regressions
+go test -mod=mod ./internal/... -count=1
+
+# 4. Run simulation gate
+go test -mod=mod ./internal/gateway -run TestSimulation_StreamingModes_All22
+
+# 5. Update AUDIT_REPORT.md if gaps closed
+```
+
+### For New Features
+```bash
+# 1. Add contract checks to tests/full_matrix_audit_test.go
+# 2. Implement behind feature flag (config)
+# 3. Add provider support (all or documented subset)
+# 4. Update README.md, docs/providers/
+# 5. Run all gates
+```
+
+### For Upgrades (Go version, deps)
+```bash
+# 1. Update go.mod
+go get -u ./...
+
+# 2. Full test suite
+go test -mod=mod ./... -count=1
+
+# 3. Check for breaking changes in:
+#    - gin-gonic/gin
+#    - prometheus/client_golang
+#    - uber-go/zap
+#    - mattn/go-sqlite3 (CGO)
+```
+
+---
+
+## 9. File Ownership Map
+
+| File | Owner | Change Risk |
+|------|-------|-------------|
+| `keypool/pool.go` | Core | **HIGH** — In-flight accounting |
+| `keypool/pool_test.go` | Core | HIGH — Contract verification |
+| `gateway/gateway.go` | Core | HIGH — Request routing, translation |
+| `internal/discovery/discovery.go` | Core | HIGH — Plan cache, invalidation |
+| `internal/config/config.go` | Config | MEDIUM — Hot reload logic |
+| `internal/common/cooldown.go` | Shared | **CRITICAL** — All providers depend |
+| `internal/common/retry.go` | Shared | **CRITICAL** — Retry policy |
+| `providers/*/provider.go` | Provider | MEDIUM — Per-provider logic |
+| `storage/responsestore.go` | Storage | MEDIUM — SQLite operations |
+| `streaming/*.go` | Streaming | **CRITICAL** — Contract compliance |
+
+---
+
+## 10. Emergency Rollback
+
+If production deployment fails:
+
+```bash
+# 1. Revert config
+cp .env.last_known_good .env
+
+# 2. Restart service (triggers reload)
+systemctl restart wrappers-go
+
+# 3. Verify health
+curl -f http://localhost:9900/ready
+
+# 4. If binary issue, rollback binary
+cp wrappers-go.last_known_good wrappers-go
+systemctl restart wrappers-go
+```
+
+**Last Known Good** is automatically tracked in `config.Config.lastKnownGood`.
+
+---
+
+## 11. Known Issues (Do Not Fix Without Discussion)
+
+| Issue | Location | Workaround |
+|-------|----------|------------|
+| nofinish streams missing `[DONE]` | `streaming/`, translation handlers | Client timeout handling |
+| dupfinish duplicate `[DONE]` | `streaming/sse.go` parser | Dedupe in client |
+| Plan cache not regenerated after invalidation | `discovery/discovery.go:800-820` | Manual refresh via `/admin/discovery/refresh` |
+| Coarena provider missing | `config/config.go`, `gateway/gateway.go` | Disable `COARENA_ENABLED` |
+
+---
+
+## 12. Contact / Escalation
+
+- **Architecture decisions:** Refer to `WRAPPER_CONTRACT.md` (source of truth)
+- **Security issues:** Private disclosure only
+- **Performance regression:** Compare `AUDIT_REPORT.md` baselines
+
+---
+
+*This contract is binding. Any agent modifying this codebase must read and acknowledge this document before making changes.*
