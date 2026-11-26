@@ -1027,7 +1027,7 @@ func (m *Manager) compileProviderPlans(provider, clientProtocol string, pc *conf
 func (m *Manager) getSupportedProtocols(provider string) []string {
 	// First check hardcoded known providers
 	switch provider {
-	case "nvidia", "nous", "openrouter", "blackbox", "frozen", "opencode":
+	case "nvidia", "nous", "openrouter", "coarena", "blackbox", "frozen", "opencode":
 		return []string{"chat", "responses", "messages"}
 	default:
 		// For other providers, infer from discovered capabilities
@@ -1053,6 +1053,8 @@ func (m *Manager) getSupportedProtocols(provider string) []string {
 	}
 }
 
+	}
+}
 
 func (m *Manager) getCapabilityLocked(provider, protocol, model, credentialHash string) *ProtocolCapability {
 	key := capabilityKey(provider, protocol, model, credentialHash)

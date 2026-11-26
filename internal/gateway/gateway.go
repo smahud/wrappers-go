@@ -1355,6 +1355,10 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 	}
 
 	// Try Coarena provider (native discovery)
+	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
+		models, err := coarenaProv.DiscoverModels(c.Request.Context())
+		if err == nil && len(models) > 0 {
+		models, err := coarenaProv.DiscoverModels(c.Request.Context())
 		if err == nil && len(models) > 0 {
 			data := make([]gin.H, 0, len(models))
 			for _, m := range models {
@@ -1367,20 +1371,21 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 				})
 			}
 			// Add dynamic aliases if configured
-			for _, alias := range []string{"sonnet", "opus", "haiku"} {
-				data = append(data, gin.H{
-					"id":            alias,
-					"object":        "model",
-					"created":       0,
-					"owned_by":      "alias",
-					"dynamic_alias": true,
-				})
+			if coarenaProv.DynamicAliasTarget() != "" {
+				for _, alias := range []string{"sonnet", "opus", "haiku"} {
+					data = append(data, gin.H{
+						"id":            alias,
+						"object":        "model",
+						"created":       0,
+						"owned_by":      "alias",
+						"dynamic_alias": true,
+					})
+				}
 			}
 			c.JSON(http.StatusOK, gin.H{"object": "list", "data": data})
 			return
 		}
 	}
-
 
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
@@ -1408,6 +1413,7 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 	})
 }
 
+
 func (g *Gateway) handleGetModel(c *gin.Context) {
 	modelID := c.Param("model")
 
@@ -1433,25 +1439,26 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 		}
 
 		// Try Coarena direct model ID
-			if err == nil {
-				c.JSON(http.StatusOK, gin.H{
-					"id":           meta.ID,
-					"object":       meta.Object,
-					"created":      meta.Created,
-					"owned_by":     meta.OwnedBy,
-					"metadata":     meta.Metadata,
-					"capabilities": meta.Capabilities,
-					"streaming":    meta.Streaming,
-					"endpoints":    meta.Endpoints,
-				})
-				return
-			}
+		if err == nil {
+			c.JSON(http.StatusOK, gin.H{
+				"id":           meta.ID,
+				"object":       meta.Object,
+				"created":      meta.Created,
+				"owned_by":     meta.OwnedBy,
+				"metadata":     meta.Metadata,
+				"capabilities": meta.Capabilities,
+				"streaming":    meta.Streaming,
+				"endpoints":    meta.Endpoints,
+			})
+			return
 		}
+	}
 
-		c.JSON(http.StatusBadRequest, gin.H{
+	c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid model ID format. Expected: wrapper-<provider>/<model-id> or direct model ID",
 		})
 		return
+	}
 
 	cfg := g.config.Snapshot()
 	pc, ok := cfg.Providers[provider]
@@ -1531,10 +1538,7 @@ func (g *Gateway) handleCapabilities(c *gin.Context) {
 	}
 
 	// Try Coarena provider for detailed capabilities
-	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-		coarenaCaps, err := coarenaProv.GetCapabilities(c.Request.Context())
 		if err == nil {
-			caps["coarena"] = coarenaCaps
 		}
 	}
 
@@ -2836,6 +2840,7 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 				return name, modelID, plan, nil
 			}
 		}
+	}
 
 	// Default to first available provider with keys
 	for name, kp := range g.keyPools {
