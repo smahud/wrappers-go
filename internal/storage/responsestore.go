@@ -129,6 +129,8 @@ func (rs *ResponseStore) Store(ctx context.Context, tenant, provider, model, res
 	size := int64(len(responseJSON))
 	now := time.Now()
 	expiresAt := now.Add(rs.ttl)
+	nowNano := now.UnixNano()
+	expiresAtNano := expiresAt.UnixNano()
 
 	// Check bounds before storing
 	rs.mu.Lock()
@@ -140,7 +142,15 @@ func (rs *ResponseStore) Store(ctx context.Context, tenant, provider, model, res
 		rs.mu.Unlock()
 		return fmt.Errorf("response store full (max bytes: %d)", rs.maxBytes)
 	}
-	rs.currentEntries++
+
+	// Check if this is an update (row already exists) to handle counter correctly
+	var exists int
+	err = rs.db.QueryRowContext(ctx, "SELECT 1 FROM responses WHERE id = ? AND tenant = ?", responseID, tenant).Scan(&exists)
+	isUpdate := err == nil
+
+	if !isUpdate {
+		rs.currentEntries++
+	}
 	rs.currentBytes += size
 	rs.mu.Unlock()
 
@@ -159,14 +169,16 @@ func (rs *ResponseStore) Store(ctx context.Context, tenant, provider, model, res
 		provider,
 		model,
 		string(responseJSON),
-		now.Unix(),
-		expiresAt.Unix(),
+		nowNano,
+		expiresAtNano,
 		size,
 	)
 
 	if err != nil {
 		rs.mu.Lock()
-		rs.currentEntries--
+		if !isUpdate {
+			rs.currentEntries--
+		}
 		rs.currentBytes -= size
 		rs.mu.Unlock()
 		return err
@@ -187,7 +199,7 @@ func (rs *ResponseStore) Get(ctx context.Context, tenant, responseID string) (*R
 	var responseJSON string
 	var createdAt, expiresAt int64
 
-	err := rs.db.QueryRowContext(ctx, query, responseID, tenant, time.Now().Unix()).Scan(
+	err := rs.db.QueryRowContext(ctx, query, responseID, tenant, time.Now().UnixNano()).Scan(
 		&entry.ID,
 		&entry.Tenant,
 		&entry.Provider,
@@ -205,8 +217,8 @@ func (rs *ResponseStore) Get(ctx context.Context, tenant, responseID string) (*R
 		return nil, err
 	}
 
-	entry.CreatedAt = time.Unix(createdAt, 0)
-	entry.ExpiresAt = time.Unix(expiresAt, 0)
+	entry.CreatedAt = time.Unix(0, createdAt)
+	entry.ExpiresAt = time.Unix(0, expiresAt)
 	json.Unmarshal([]byte(responseJSON), &entry.Response)
 
 	return &entry, nil
@@ -241,7 +253,7 @@ func (rs *ResponseStore) GetTenantResponses(ctx context.Context, tenant string) 
 	ORDER BY created_at DESC
 	`
 
-	rows, err := rs.db.QueryContext(ctx, query, tenant, time.Now().Unix())
+	rows, err := rs.db.QueryContext(ctx, query, tenant, time.Now().UnixNano())
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +279,8 @@ func (rs *ResponseStore) GetTenantResponses(ctx context.Context, tenant string) 
 			continue
 		}
 
-		entry.CreatedAt = time.Unix(createdAt, 0)
-		entry.ExpiresAt = time.Unix(expiresAt, 0)
+		entry.CreatedAt = time.Unix(0, createdAt)
+		entry.ExpiresAt = time.Unix(0, expiresAt)
 		json.Unmarshal([]byte(responseJSON), &entry.Response)
 
 		entries = append(entries, &entry)
@@ -304,7 +316,7 @@ func (rs *ResponseStore) cleanupLoop() {
 
 func (rs *ResponseStore) cleanup(ctx context.Context) {
 	// Delete expired entries
-	now := time.Now().Unix()
+	now := time.Now().UnixNano()
 	result, err := rs.db.ExecContext(ctx, "DELETE FROM responses WHERE expires_at <= ?", now)
 	if err != nil {
 		rs.logger.Error("Failed to cleanup expired responses", zap.Error(err))

@@ -248,6 +248,7 @@ func TestStore_GetTenantResponses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Store %s failed: %v", r.id, err)
 		}
+		time.Sleep(1 * time.Millisecond) // Ensure unique timestamps
 	}
 
 	// Store for tenant-2
@@ -348,7 +349,7 @@ func TestStore_MaxBytes(t *testing.T) {
 func TestStore_TTL_Expiration(t *testing.T) {
 	tmpDir := t.TempDir()
 	logger, _ := zap.NewDevelopment()
-	rs, err := NewResponseStore(tmpDir, logger, 1000, 1024*1024, 50*time.Millisecond)
+	rs, err := NewResponseStore(tmpDir, logger, 1000, 1024*1024, 500*time.Millisecond)
 	if err != nil {
 		t.Fatalf("NewResponseStore failed: %v", err)
 	}
@@ -368,7 +369,7 @@ func TestStore_TTL_Expiration(t *testing.T) {
 	}
 
 	// Wait for expiration
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(1 * time.Second)
 
 	// Should be expired
 	entry, err = rs.Get(ctx, "tenant-1", "resp-123")

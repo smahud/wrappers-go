@@ -279,11 +279,11 @@ func Load(envPath string) (*Config, error) {
 	cfg.CompatibilityProbeTTLSec = getEnvIntVal("COMPATIBILITY_PROBE_TTL_SEC", 300)
 
 	// Parse provider configs
-	providerPrefixes := []string{"NVIDIA", "NOUS", "OPENROUTER", "COARENA", "BLACKBOX", "OPENCODE"}
+	providerPrefixes := []string{"NVIDIA", "NOUS", "OPENROUTER", "BLACKBOX", "OPENCODE"}
 
 	for _, prefix := range providerPrefixes {
 		enabled := getEnvBoolVal(prefix+"_ENABLED", false)
-		if !enabled && prefix != "NVIDIA" && prefix != "NOUS" && prefix != "OPENROUTER" && prefix != "COARENA" {
+		if !enabled && prefix != "NVIDIA" && prefix != "NOUS" && prefix != "OPENROUTER" {
 			continue
 		}
 
@@ -332,11 +332,6 @@ func Load(envPath string) (*Config, error) {
 			if pc.ManagementToken == "" {
 				pc.ManagementToken = cfg.BearerToken
 			}
-		case "COARENA":
-			if pc.HardLimitRPM == 40 {
-				pc.HardLimitRPM = 30
-			}
-			pc.ConcurrencyLimit = 2
 		}
 
 		cfg.Providers[strings.ToLower(prefix)] = pc
