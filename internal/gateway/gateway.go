@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -308,6 +309,9 @@ func NewTestGateway(t *testing.T, cfg *config.Config, mockProviders map[string]p
 
 	logger := telemetry.NewLogger("DEBUG")
 	metrics := telemetry.NewMetrics(false, cfg.DataDir, cfg.MetricsPersistSec)
+
+	// Set logger on config for hot reload watcher
+	cfg.SetLogger(logger)
 
 	respStoreMaxEntries := cfg.ResponsesStoreMaxEntries
 	if respStoreMaxEntries <= 0 {
@@ -4809,7 +4813,10 @@ func (p *pipeResponseWriter) Flush() {
 }
 
 // streamNativeWithDisconnectHandling handles native streaming with proper client disconnect handling
-// and backpressure management
+// and backpressure management. Enforces streaming contract per §3.1-3.6:
+// - Ensures [DONE] terminator at most once (deduplicates upstream duplicates)
+// - Ensures [DONE] emitted even if upstream omits it (nofinish mode)
+// - Properly handles mid-stream errors without fabricating success
 func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypool.Key, req interface{}, prov providers.Provider, providerName, surface string, start time.Time) error {
 	logger := g.logger.Named("stream_native_" + surface)
 
@@ -4860,8 +4867,49 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 	heartbeatTicker := time.NewTicker(15 * time.Second)
 	defer heartbeatTicker.Stop()
 
+	// Streaming contract enforcement state
+	doneEmitted := false
+
 	bytesWritten := int64(0)
 	maxBufferSize := int64(10 * 1024 * 1024) // 10MB max buffered
+
+	// Helper to write data downstream and check for [DONE]
+	writeDownstream := func(data []byte) error {
+		// Check if this chunk contains [DONE]
+		dataStr := string(data)
+		if strings.Contains(dataStr, "[DONE]") {
+			// Count occurrences
+			doneCount := strings.Count(dataStr, "[DONE]")
+			if !doneEmitted {
+				// First [DONE] - allow it through
+				doneEmitted = true
+			} else if doneCount > 0 {
+				// Duplicate [DONE] - strip it out per contract (§3.5: at most once)
+				// Remove all [DONE] occurrences from this chunk
+				data = []byte(strings.ReplaceAll(dataStr, "data: [DONE]\n\n", ""))
+				data = []byte(strings.ReplaceAll(string(data), "data: [DONE]\n", ""))
+				data = []byte(strings.ReplaceAll(string(data), "[DONE]\n\n", ""))
+				data = []byte(strings.ReplaceAll(string(data), "[DONE]\n", ""))
+				data = []byte(strings.ReplaceAll(string(data), "[DONE]", ""))
+				// If after stripping there's nothing left, skip write
+				if len(bytes.TrimSpace(data)) == 0 {
+					return nil
+				}
+			}
+		}
+		if len(data) > 0 {
+			if _, werr := c.Writer.Write(data); werr != nil {
+				logger.Error("Downstream write error",
+					zap.String("provider", providerName),
+					zap.String("surface", surface),
+					zap.Error(werr))
+				return werr
+			}
+			flusher.Flush()
+			bytesWritten += int64(len(data))
+		}
+		return nil
+	}
 
 	for {
 		select {
@@ -4883,6 +4931,15 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 					g.metrics.RecordError(providerName, surface, "upstream_stream_error")
 				}
 			}
+			// Upstream closed - if we haven't emitted [DONE], emit it now (nofinish handling)
+			if !doneEmitted {
+				if _, err := c.Writer.Write([]byte("data: [DONE]\n\n")); err != nil {
+					logger.Error("Final [DONE] write error", zap.Error(err))
+					return err
+				}
+				flusher.Flush()
+				doneEmitted = true
+			}
 			return err
 		case <-heartbeatTicker.C:
 			// Emit heartbeat at clean frame boundary
@@ -4896,6 +4953,7 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 			if bytesWritten > maxBufferSize {
 				logger.Warn("Backpressure: buffer full, pausing read",
 					zap.String("provider", providerName),
+					zap.String("surface", surface),
 					zap.Int64("bytes_written", bytesWritten))
 				time.Sleep(100 * time.Millisecond)
 				continue
@@ -4908,25 +4966,39 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 
 			n, err := pr.Read(buf)
 			if n > 0 {
-				if _, werr := c.Writer.Write(buf[:n]); werr != nil {
-					logger.Error("Downstream write error",
-						zap.String("provider", providerName),
-						zap.Error(werr))
-					return werr
+				if err := writeDownstream(buf[:n]); err != nil {
+					return err
 				}
-				flusher.Flush()
-				bytesWritten += int64(n)
 			}
 			if err == io.EOF {
+				// Upstream closed - if we haven't emitted [DONE], emit it now (nofinish handling per §3.5)
+				if !doneEmitted {
+					if _, err := c.Writer.Write([]byte("data: [DONE]\n\n")); err != nil {
+						logger.Error("Final [DONE] write error on EOF", zap.Error(err))
+						return err
+					}
+					flusher.Flush()
+					doneEmitted = true
+				}
 				return nil
 			}
 			if err != nil {
 				logger.Error("Upstream read error",
 					zap.String("provider", providerName),
+					zap.String("surface", surface),
 					zap.Error(err))
 				// Record streaming error to metrics
 				if g.metrics != nil {
 					g.metrics.RecordError(providerName, surface, "upstream_read_error")
+				}
+				// On error, ensure [DONE] is emitted if not already (mid-stream error handling)
+				if !doneEmitted {
+					if _, err := c.Writer.Write([]byte("data: [DONE]\n\n")); err != nil {
+						logger.Error("Error [DONE] write error", zap.Error(err))
+					} else {
+						flusher.Flush()
+						doneEmitted = true
+					}
 				}
 				return err
 			}
