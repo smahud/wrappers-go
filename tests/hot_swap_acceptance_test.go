@@ -169,8 +169,9 @@ COARENA_ENABLED=false
 
 	// Test 4: Reorder providers
 	t.Run("ReorderProviders", func(t *testing.T) {
-		// Reset to initial config (all three providers enabled)
-		if err := os.WriteFile(configFile, []byte(initialConfig), 0644); err != nil {
+		// Reset to initial config (all three providers enabled) - explicitly disable BLACKBOX
+		reorderConfig := initialConfig + "BLACKBOX_ENABLED=false\n"
+		if err := os.WriteFile(configFile, []byte(reorderConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
 		}
 		// Wait for reload
@@ -204,6 +205,7 @@ NVIDIA_ENABLED=false
 NOUS_ENABLED=false
 OPENROUTER_ENABLED=false
 COARENA_ENABLED=false
+BLACKBOX_ENABLED=false
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -240,8 +242,9 @@ COARENA_ENABLED=false
 			t.Errorf("Providers changed after corrupt config: %d", len(gw.Providers()))
 		}
 
-		// Restore valid config for subsequent tests
-		if err := os.WriteFile(configFile, []byte(initialConfig), 0644); err != nil {
+		// Restore valid config for subsequent tests (with BLACKBOX disabled)
+		restoreConfig := initialConfig + "BLACKBOX_ENABLED=false\n"
+		if err := os.WriteFile(configFile, []byte(restoreConfig), 0644); err != nil {
 			t.Fatalf("Failed to restore config: %v", err)
 		}
 		time.Sleep(500 * time.Millisecond)
@@ -249,12 +252,13 @@ COARENA_ENABLED=false
 
 	// Test 7: Watcher events (create, rename, delete)
 	t.Run("WatcherEvents", func(t *testing.T) {
-		// Reset to initial config first
-		if err := os.WriteFile(configFile, []byte(initialConfig), 0644); err != nil {
+		// Reset to initial config with BLACKBOX enabled for this test
+		watcherConfig := initialConfig + "BLACKBOX_ENABLED=true\nBLACKBOX_API_KEY=test-key-4\n"
+		if err := os.WriteFile(configFile, []byte(watcherConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
 		}
 		for i := 0; i < 50; i++ {
-			if len(gw.Providers()) == 3 {
+			if len(gw.Providers()) == 4 {
 				break
 			}
 			time.Sleep(100 * time.Millisecond)
@@ -262,7 +266,7 @@ COARENA_ENABLED=false
 
 		// Create new config file
 		newConfigFile := filepath.Join(tmpDir, ".env.new")
-		newConfig := initialConfig
+		newConfig := watcherConfig
 		if err := os.WriteFile(newConfigFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write new config: %v", err)
 		}
@@ -297,6 +301,13 @@ COARENA_ENABLED=false
 
 	// Test 8: State preservation (cooldowns, RPM, in-flight)
 	t.Run("StatePreservation", func(t *testing.T) {
+		// Use config with all 4 providers enabled
+		preserveConfig := initialConfig + "BLACKBOX_ENABLED=true\nBLACKBOX_API_KEY=test-key-4\n"
+		if err := os.WriteFile(configFile, []byte(preserveConfig), 0644); err != nil {
+			t.Fatalf("Failed to write config: %v", err)
+		}
+		time.Sleep(500 * time.Millisecond)
+
 		pools := gw.KeyPools()
 		for name, pool := range pools {
 			stats := pool.Stats()
@@ -317,8 +328,8 @@ COARENA_ENABLED=false
 			stats = pool.Stats()
 			t.Logf("Pool %s after error: blocked=%d", name, stats.BlockedKeys)
 
-			// Reload config
-			if err := os.WriteFile(configFile, []byte(initialConfig), 0644); err != nil {
+			// Reload config (preserve all providers)
+			if err := os.WriteFile(configFile, []byte(preserveConfig), 0644); err != nil {
 				t.Fatalf("Failed to write config: %v", err)
 			}
 			time.Sleep(500 * time.Millisecond)
