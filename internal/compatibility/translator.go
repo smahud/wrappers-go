@@ -1236,9 +1236,8 @@ func (h *HeartbeatEmitter) Start() {
 		for {
 			select {
 			case <-ticker.C:
-				// Ticker fires - we don't update lastEmit here
-				// MaybeEmit will check if enough time has passed since last event
-				// and emit if needed
+				// Call MaybeEmit to emit heartbeat if interval has passed
+				_ = h.MaybeEmit()
 			case <-h.stopCh:
 				return
 			}
