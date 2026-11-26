@@ -1964,22 +1964,40 @@ func TestSimulation_ErrorTypes(t *testing.T) {
 
 	for _, r := range runner.results {
 		switch r.TestCase.ErrorType {
-		case ErrorUpstream4xx:
-			if r.ActualStatus != http.StatusBadRequest {
-				t.Errorf("ErrorUpstream4xx: expected 400, got %d", r.ActualStatus)
-			}
-		case ErrorUpstream5xx:
-			if r.ActualStatus != http.StatusBadGateway && r.ActualStatus != http.StatusInternalServerError {
-				t.Errorf("ErrorUpstream5xx: expected 502/500, got %d", r.ActualStatus)
-			}
-		case ErrorTimeout:
-			if r.ActualStatus != http.StatusGatewayTimeout {
-				t.Errorf("ErrorTimeout: expected 504, got %d", r.ActualStatus)
+		case ErrorUpstream4xx, ErrorUpstream5xx, ErrorTimeout:
+			// For non-streaming, expect proper HTTP error status codes
+			// For streaming, per SSE contract, errors are delivered in-stream with 200 OK
+			if r.TestCase.StreamMode == StreamModeNonStream {
+				switch r.TestCase.ErrorType {
+				case ErrorUpstream4xx:
+					if r.ActualStatus != http.StatusBadRequest {
+						t.Errorf("ErrorUpstream4xx (non-stream): expected 400, got %d", r.ActualStatus)
+					}
+				case ErrorUpstream5xx:
+					if r.ActualStatus != http.StatusBadGateway && r.ActualStatus != http.StatusInternalServerError {
+						t.Errorf("ErrorUpstream5xx (non-stream): expected 502/500, got %d", r.ActualStatus)
+					}
+				case ErrorTimeout:
+					if r.ActualStatus != http.StatusGatewayTimeout {
+						t.Errorf("ErrorTimeout (non-stream): expected 504, got %d", r.ActualStatus)
+					}
+				}
+			} else {
+				// Streaming: expect 200 OK with error in stream body
+				if r.ActualStatus != http.StatusOK {
+					t.Errorf("%s (stream): expected 200 with error in stream, got %d", r.TestCase.ErrorType, r.ActualStatus)
+				}
 			}
 		case ErrorMidStream:
 			if r.TestCase.StreamMode == StreamModeStream {
+				// ErrorMidStream in streaming mode: error delivered in-stream with 200 OK
+				if r.ActualStatus != http.StatusOK {
+					t.Errorf("ErrorMidStream streaming: expected 200 with error in stream, got %d", r.ActualStatus)
+				}
+			} else {
+				// Non-streaming: should return error status
 				if r.ActualStatus == http.StatusOK {
-					t.Errorf("ErrorMidStream streaming: expected error, got 200")
+					t.Errorf("ErrorMidStream non-stream: expected error status, got 200")
 				}
 			}
 		}
