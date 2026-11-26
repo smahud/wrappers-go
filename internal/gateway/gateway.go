@@ -1367,14 +1367,15 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 				})
 			}
 			// Add dynamic aliases if configured
-			for _, alias := range []string{"sonnet", "opus", "haiku"} {
-				data = append(data, gin.H{
-					"id":            alias,
-					"object":        "model",
-					"created":       0,
-					"owned_by":      "alias",
-					"dynamic_alias": true,
-				})
+				for _, alias := range []string{"sonnet", "opus", "haiku"} {
+					data = append(data, gin.H{
+						"id":            alias,
+						"object":        "model",
+						"created":       0,
+						"owned_by":      "alias",
+						"dynamic_alias": true,
+					})
+				}
 			}
 			c.JSON(http.StatusOK, gin.H{"object": "list", "data": data})
 			return
@@ -1432,22 +1433,22 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 		}
 
 		// Try Coarena direct model ID
-		if err == nil {
-			c.JSON(http.StatusOK, gin.H{
-				"id":           meta.ID,
-				"object":       meta.Object,
-				"created":      meta.Created,
-				"owned_by":     meta.OwnedBy,
-				"metadata":     meta.Metadata,
-				"capabilities": meta.Capabilities,
-				"streaming":    meta.Streaming,
-				"endpoints":    meta.Endpoints,
-			})
-			return
+			if err == nil {
+				c.JSON(http.StatusOK, gin.H{
+					"id":           meta.ID,
+					"object":       meta.Object,
+					"created":      meta.Created,
+					"owned_by":     meta.OwnedBy,
+					"metadata":     meta.Metadata,
+					"capabilities": meta.Capabilities,
+					"streaming":    meta.Streaming,
+					"endpoints":    meta.Endpoints,
+				})
+				return
+			}
 		}
-	}
 
-	c.JSON(http.StatusBadRequest, gin.H{
+		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid model ID format. Expected: wrapper-<provider>/<model-id> or direct model ID",
 		})
 		return
