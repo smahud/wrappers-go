@@ -1027,29 +1027,33 @@ func (m *Manager) compileProviderPlans(provider, clientProtocol string, pc *conf
 func (m *Manager) getSupportedProtocols(provider string) []string {
 	// First check hardcoded known providers
 	switch provider {
+	case "nvidia", "nous", "openrouter", "coarena", "blackbox", "frozen", "opencode":
 		return []string{"chat", "responses", "messages"}
-	}
-
-	// For other providers, infer from discovered capabilities
-	// Note: caller must hold m.mu lock
-	protocolSet := make(map[string]bool)
-	for _, cap := range m.capabilities {
-		if cap.Provider == provider {
-			protocolSet[cap.Protocol] = true
+	default:
+		// For other providers, infer from discovered capabilities
+		// Note: caller must hold m.mu lock
+		protocolSet := make(map[string]bool)
+		for _, cap := range m.capabilities {
+			if cap.Provider == provider {
+				protocolSet[cap.Protocol] = true
+			}
 		}
-	}
 
-	protocols := make([]string, 0, len(protocolSet))
-	for proto := range protocolSet {
-		protocols = append(protocols, proto)
-	}
+		protocols := make([]string, 0, len(protocolSet))
+		for proto := range protocolSet {
+			protocols = append(protocols, proto)
+		}
 
-	// If no capabilities discovered yet, default to all three
-	if len(protocols) == 0 {
-		return []string{"chat", "responses", "messages"}
-	}
+		// If no capabilities discovered yet, default to all three
+		if len(protocols) == 0 {
+			return []string{"chat", "responses", "messages"}
+		}
 
-	return protocols
+		return protocols
+	}
+}
+
+	}
 }
 
 func (m *Manager) getCapabilityLocked(provider, protocol, model, credentialHash string) *ProtocolCapability {
