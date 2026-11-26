@@ -28,7 +28,6 @@ import (
 	"github.com/smahud/wrappers-go/internal/keypool"
 	"github.com/smahud/wrappers-go/internal/providers"
 	"github.com/smahud/wrappers-go/internal/providers/frozen"
-	"github.com/smahud/wrappers-go/internal/providers/coarena"
 	"github.com/smahud/wrappers-go/internal/providers/nous"
 	"github.com/smahud/wrappers-go/internal/providers/nvidia"
 	"github.com/smahud/wrappers-go/internal/providers/openrouter"
@@ -738,8 +737,6 @@ func (g *Gateway) onConfigReload(newCfg *config.Config) error {
 					prov, err = nous.NewNousProvider(pc, kp, g.logger, g.metrics, g.responseStore)
 				case "openrouter":
 					prov, err = openrouter.NewOpenRouterProvider(pc, kp, g.logger, g.metrics)
-				case "coarena":
-					prov, err = coarena.NewCoarenaProvider(pc, kp, g.logger, g.metrics)
 				case "blackbox":
 					prov = frozen.NewFrozenProvider("blackbox", g.logger)
 				case "opencode":
@@ -1362,8 +1359,6 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 	}
 
 	// Try Coarena provider (native discovery)
-	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-		models, err := coarenaProv.DiscoverModels(c.Request.Context())
 		if err == nil && len(models) > 0 {
 			data := make([]gin.H, 0, len(models))
 			for _, m := range models {
@@ -1376,7 +1371,6 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 				})
 			}
 			// Add dynamic aliases if configured
-			if coarenaProv.DynamicAliasTarget() != "" {
 				for _, alias := range []string{"sonnet", "opus", "haiku"} {
 					data = append(data, gin.H{
 						"id":            alias,
@@ -1384,7 +1378,6 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 						"created":       0,
 						"owned_by":      "alias",
 						"dynamic_alias": true,
-						"rooted_model":  coarenaProv.DynamicAliasTarget(),
 					})
 				}
 			}
@@ -1443,8 +1436,6 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 			}
 		}
 		// Try Coarena native metadata
-		if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-			meta, err := coarenaProv.GetModelMetadata(c.Request.Context(), modelID)
 			if err == nil {
 				c.JSON(http.StatusOK, gin.H{
 					"id":           meta.ID,
@@ -1494,9 +1485,6 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 			}
 		}
 		// Try Coarena native metadata
-		if provider == "coarena" {
-			if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
-				meta, err := coarenaProv.GetModelMetadata(c.Request.Context(), upstreamID)
 				if err == nil {
 					c.JSON(http.StatusOK, gin.H{
 						"id":           meta.ID,
