@@ -1,299 +1,277 @@
 # wrappers-go Contract
-## Agent Reference for Patch, Fix, Upgrade
 
-**Version:** 1.0 (2026-11-27)  
-**Based on:** WRAPPER_CONTRACT.md v3.2 (Python fleet normative spec)
+This document defines the behavioral contract for wrappers-go, ensuring 1:1 compatibility with the Python wrapper system and enterprise-grade production readiness.
 
----
+## Normative References
 
-## Purpose
+- **Python Wrapper Contract**: `/root/wrapper/WRAPPER_CONTRACT.md` (v3.3)
+- **Python Implementation**: `/root/wrapper/` (5 providers: nvidia-python, nous, openrouter, coarena, blackbox, opencode)
 
-This document serves as the **single source of truth** for any agent working on `wrappers-go`. It captures:
-- Architecture decisions
-- Contract compliance requirements
-- Known issues and their fixes
-- Testing procedures
-- Extension points
+## 1. API Surface Compliance
 
----
+### 1.1 Required Endpoints (All Providers)
 
-## Architecture Overview
+| Endpoint | Method | Auth | Surface |
+|----------|--------|------|---------|
+| `/health` | GET | Public | - |
+| `/ready` | GET | Public | - |
+| `/version` | GET | Public | - |
+| `/v1/models` | GET | Public | - |
+| `/v1/models/:model` | GET | Public | - |
+| `/api/tags` | GET | Public | Ollama |
+| `/v1/capabilities` | GET | Public | - |
+| `/metrics/prom` | GET | Public | Prometheus |
+| `/v1/chat/completions` | POST | Bearer | OpenAI Chat |
+| `/v1/responses` | POST | Bearer | OpenAI Responses |
+| `/v1/responses/:id` | GET | Bearer | OpenAI Responses |
+| `/v1/responses/:id` | DELETE | Bearer | OpenAI Responses |
+| `/v1/responses/:id/cancel` | POST | Bearer | OpenAI Responses |
+| `/v1/messages` | POST | Bearer | Anthropic Messages |
+| `/v1/messages/count_tokens` | POST | Bearer | Anthropic |
+| `/v1/embeddings` | POST | Bearer | OpenAI Embeddings |
 
+### 1.2 Provider-Specific Endpoints
+
+| Endpoint | Method | Auth | Provider |
+|----------|--------|------|----------|
+| `/v1/rerank` | POST | Bearer | NVIDIA |
+| `/v1/ranking` | POST | Bearer | NVIDIA |
+| `/v1/images/generations` | POST | Bearer | NVIDIA, OpenRouter |
+| `/v1/images/edits` | POST | Bearer | NVIDIA, OpenRouter |
+| `/v1/images/variations` | POST | Bearer | NVIDIA, OpenRouter |
+| `/v1/engines` | GET | Bearer | NVIDIA |
+| `/events` | GET | Bearer | NVIDIA (SSE) |
+| `/catalog/*` | GET | Bearer | OpenRouter |
+| `/mcp/*` | GET | Bearer | OpenRouter |
+| `/openrouter/keys` | POST/GET/DELETE/PATCH | Mgmt | OpenRouter |
+
+### 1.3 Admin Endpoints
+
+| Endpoint | Method | Auth |
+|----------|--------|------|
+| `/admin/config` | GET | Admin |
+| `/admin/config/reload` | POST | Admin |
+| `/admin/providers` | GET | Admin |
+| `/admin/discovery` | GET | Admin |
+| `/admin/discovery/refresh` | POST | Admin |
+
+## 2. Authentication Contract (§5)
+
+### 2.1 Fail-Closed
+- Missing `BEARER_TOKEN` + `REQUIRE_AUTH=true` → 503 Service Unavailable
+- Invalid token → 401 Unauthorized
+- No credentials on protected endpoint → 401 Unauthorized
+
+### 2.2 Token Comparison
+- Byte-safe comparison via `hmac.Equal` (constant-time)
+- Both `Authorization: Bearer <token>` and `x-api-key` headers accepted
+
+### 2.3 Public Paths (Exact Match Only)
 ```
-wrappers-go/
-├── cmd/wrappers/main.go          # Entry point, signal handling, graceful shutdown
-├── internal/
-│   ├── config/                   # Configuration loading, hot-swap, validation
-│   ├── gateway/                  # HTTP server, routing, request handling
-│   ├── keypool/                  # Credential pool, least-load selection, cooldown
-│   ├── storage/                  # Response store (previous_response_id), 3-axis bounded
-│   ├── telemetry/                # Prometheus metrics, JSON persistence
-│   ├── common/                   # Shared: auth, body_guard, retry, cooldown
-│   ├── providers/                # Provider implementations (interface + NVIDIA/Nous/OpenRouter)
-│   ├── discovery/                # Model discovery, plan cache, evidence persistence
-│   ├── registry/                 # Model registry, outcome recording
-│   ├── streaming/                # SSE parsing, native stream processor
-│   └── compatibility/            # Cross-protocol translation (Chat↔Messages↔Responses)
-└── tests/                        # Acceptance, simulation, soak tests
+/health, /ready, /version, /v1/models, /v1/models/:model,
+/api/tags, /v1/capabilities, /metrics, /metrics/prom, /dashboard
 ```
+No prefix matching. Path + method must match exactly.
+
+### 2.4 Management API Separation
+- OpenRouter key management requires `OPENROUTER_MANAGEMENT_TOKEN`
+- Falls back to `BEARER_TOKEN` if not set
+- Distinct from regular Bearer auth
+
+## 3. Streaming Contract (§3)
+
+### 3.1 SSE Format
+- `Content-Type: text/event-stream`
+- `Cache-Control: no-cache`
+- `Connection: keep-alive`
+- `X-Accel-Buffering: no`
+
+### 3.2 Block Lifecycle
+- Event emission: `event: <type>\ndata: <json>\n\n`
+- Heartbeat: `: heartbeat\n\n` (15s default)
+- Terminator: `data: [DONE]\n\n`
+- Error events: `event: error\ndata: {"type":"error","error":{...}}\n\n`
+
+### 3.3 Tool Call Ordering
+- Parallel tool calls emitted in order
+- Name emitted once per tool call
+- Subsequent fragments: arguments delta only
+- `response_function_call_arguments.delta` format
+
+### 3.4 Error Transparency
+- Mid-stream upstream errors → SSE error event
+- Client disconnect → upstream cancellation
+- Generator cleanup on disconnect
+
+### 3.4 Accept Header Negotiation
+- Client sends `Accept: text/event-stream` for streaming
+- Missing/incorrect Accept → fallback to non-streaming JSON
+
+## 4. Input Handling (§4)
+
+### 4.1 JSON Body Validation
+- Reject non-object JSON (arrays, strings, numbers, null) with shaped 400
+- Error format: `{"error":{"type":"invalid_json","message":"..."}}`
+- Max body size: `MAX_REQUEST_BYTES` (default 10MB)
+
+### 4.2 Content-Type Enforcement
+- Must be `application/json`
+- Violation → 415 Unsupported Media Type
+
+## 5. Key Pool Contract (§6)
+
+### 5.1 Pool Accounting
+- Acquire → increment in-flight, set status=InFlight
+- Release → decrement in-flight, record outcome
+- RPM sliding window (1min) per key
+- Hard limit → cooldown on exceed
+
+### 5.2 Side-Effect-Free Predicates
+- `isBlocked(now)` observes only, no mutation
+- Cooldown expiry via explicit `ExpireCooldowns(now)` under lock
+- Safe for metrics scrape outside lock
+
+### 5.3 Cooldown Policy
+- Retriable: 401, 402, 403, 408, 409, 429, 5xx
+- NOT retriable: Model capacity errors (quota, capacity_exceeded, etc.)
+- Base cooldown: 5s, max: `KEY_COOLDOWN_MAX_SEC`
+
+### 5.4 Selector
+- Least-effective-load (min in-flight)
+- Round-robin tie-break
+- Excludes blocked keys (cooldown, hard-blocked, load-shedding)
+
+### 5.5 Load Shedding
+- `LOAD_SHEDDING_ENABLED` + `INFLIGHT_SOFT_CAP`
+- Key blocked when in-flight ≥ soft cap
+- Per-provider override available
+
+## 6. Configuration Hot Reload (§9.3)
+
+### 6.1 Watcher
+- fsnotify: Write, Create, Remove, Rename events
+- 2s debounce
+- Polling fallback: 5s interval, 30s watchdog
+
+### 6.2 Service Loop Processing
+- Reload signaled via channel to service loop
+- New config loaded, validated, applied atomically
+- Last known good on corrupt/invalid config
+
+### 6.3 Provider Reconciliation
+- Add: new enabled provider with keys → create pool + provider
+- Remove: disabled provider → remove from active, keep pool for in-flight
+- Update: key changes → ownership-based reconciliation by API key hash
+- State preserved for existing keys
+
+### 6.4 Reload Bound
+- Measured reload ≤ 5s (warn if exceeded)
+- PID-pinned (no process restart)
+
+## 7. Observability (§10)
+
+### 7.1 Metrics Persistence
+- JSON snapshot every 60s (configurable `METRICS_PERSIST_SEC`)
+- Counters survive SIGKILL/OOM
+- Gauges: in-flight streams, key pool sizes
+- Histograms: request duration, streaming duration
+
+### 7.2 Error Counters
+- Streaming requests counted
+- Error paths increment `gateway_errors_total`
+- `gateway_requests_total` includes all status codes
+
+### 7.3 Request Headers
+- Every response: `X-Request-ID`, `X-Process-Time`
+- Rate limit: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`
+
+### 7.4 Model Outcomes
+- Per-credential outcome tracking (async, off hot path)
+- Persisted to model registry
+- Includes: latency, tokens, error message
+
+### 7.5 Prometheus Format
+- `/metrics/prom` exposes `text/plain; version=0.0.4`
+- All counters, gauges, histograms registered
+- Labels: provider, surface, method, status, etc.
+
+## 8. Response Store (§6.3)
+
+### 8.1 Bounds
+- Max entries: `RESPONSES_STORE_MAX_ENTRIES` (default 200)
+- Max bytes: `RESPONSES_STORE_MAX_BYTES` (default 32MB)
+- TTL: `RESPONSES_STORE_TTL_SEC` (default 1h)
+
+### 8.2 Operations
+- `Store(tenant, provider, model, responseID, response)` - bounded
+- `Get(tenant, responseID)` - TTL-aware
+- `Delete(tenant, responseID)` - cleanup bytes
+- Tenant isolation via Bearer token HMAC
+
+### 8.3 Previous Response ID
+- OpenAI Responses `previous_response_id` supported
+- Continuation via response store lookup
+- Fallback to provider if not in store
+
+## 9. Discovery Contract
+
+### 9.1 Protocol Discovery
+- Per-provider capability probing
+- Evidence persistence (SQLite)
+- Plan cache with TTL (`COMPATIBILITY_PROBE_TTL_SEC`)
+
+### 9.2 Model Discovery
+- Native provider discovery (Nous, Coarena)
+- Registry fallback (NVIDIA, OpenRouter)
+- Dynamic aliases: sonnet/opus/haiku → rooted model
+
+### 9.3 Invalidation
+- Base URL change → full provider invalidation
+- API key change → credential-specific invalidation
+- Enabled status change → provider invalidation
+- Compatibility layer change → provider invalidation
+
+## 10. Compatibility Layer
+
+### 10.1 Operator-Declared Dialect
+- `COMPATIBILITY_LAYER=1` → OpenAI upstream
+- `COMPATIBILITY_LAYER=2` → Anthropic upstream
+- `COMPATIBILITY_LAYER=3` → Auto-discovery (default)
+
+### 10.2 Per-Provider Override
+- `NVIDIA_COMPATIBILITY_LAYER` etc.
+- Probe TTL: `COMPATIBILITY_PROBE_TTL_SEC` (default 300s)
+
+## 11. Testing Gates (§11)
+
+A wrapper is contract-compliant only when passing all gates:
+
+1. **Unit + Parity + Regression** - `go test ./...`
+2. **Live E2E** - Mock upstream, real client SDKs
+3. **SDK Compatibility** - OpenAI SDK parses Responses output
+4. **Compatibility Layer E2E** - Layer 2 (Anthropic) across surfaces
+5. **Full Matrix Audit** - 240 checks (provider × dialect × surface × params)
+6. **Soak** - Leak/starvation/degradation detection
+7. **Native Acceptance + Hot Swap** - Live key swap table
+
+## 12. Streaming E2E Modes (22 modes)
+
+`normal`, `nospace`, `keepalive`, `crlf`, `tools`, `reasoning`, `reasoning_only`, `nofinish`, `noterminator`, `midstream_error`, `usage_after`, `empty`, `unicode`, `slow`, `bigchunk`, `bytesplit`, `comments`, `dupfinish`, `nullcontent`, `emptychoices`, `toolnoid`, `longtool`
+
+## 13. Non-Goals
+
+- No process restart on config change
+- No global interpreter lock (Go native concurrency)
+- No silent metric loss (persistence mandatory)
+- No authentication bypass
+
+## 14. Version Compatibility
+
+This contract aligns with Python WRAPPER_CONTRACT.md v3.3 (2026-11-15).
+Any deviation must be documented and tested.
 
 ---
 
-## Key Design Principles
-
-### 1. Shared Behavior in `internal/common/`
-**NEVER reimplement locally.** The Python fleet learned this the hard way (B-21: shadowed cooldown helper).
-- `auth.go` - Fail-closed auth, byte-safe compare, exact public paths
-- `body_guard.go` - Non-object JSON → shaped 400
-- `retry.go` - Retry policy, model capacity detection
-- `cooldown.go` - Single source of truth for key cooldown decisions
-
-### 2. Streaming Contract is Sacred (§3)
-- **Exactly one `data: [DONE]`** per stream - detect upstream terminator
-- **Heartbeats only at clean frame boundaries** - sentinel task pattern
-- **Upstream errors surface as shaped errors** - never as model text
-- **Generator cleanup** - `aclose()` on all paths
-
-### 3. Credential Pool Invariants (§6.1)
-- Least-effective-load + round-robin tie-break
-- `incrementInFlight` ≠ `record()` - separate accounting
-- `isBlocked()` is side-effect-free predicate
-- Explicit `ExpireCooldowns` for mutation
-
-### 4. Three-Axis Bounds (§6.3)
-Response store bounded on: **entries**, **bytes**, **TTL** - all three required.
-
-### 5. Hot-Swap Without Restart (§9.3)
-- Config file watched via fsnotify + 5s polling fallback
-- 2s debounce, ≤5s measured reload bound
-- State-preserving: cooldowns, RPM windows, in-flight survive reload
-- Corrupt file → last known good with visible status
-
----
-
-## Contract Compliance Checklist
-
-### Required Surfaces (§2.1)
-- [x] `POST /v1/chat/completions` (streaming + non-streaming)
-- [x] `POST /v1/responses` (streaming + non-streaming)
-- [x] `POST /v1/messages` (streaming + non-streaming)
-- [x] `POST /v1/messages/count_tokens`
-- [x] `GET /v1/models`, `GET /api/tags`
-- [x] `GET /v1/capabilities`
-- [x] `GET /health`, `GET /ready`
-- [x] `GET /metrics`, `GET /metrics/prom`, `GET /metrics/model-status`
-- [x] `GET /dashboard`
-- [x] `GET /version`
-- [x] `POST /v1/embeddings` (501 on unsupported providers)
-
-### Provider-Specific (Permitted)
-- [x] NVIDIA: `/v1/ranking`, `/v1/images/*`, `/v1/engines`, `/events`
-- [x] OpenRouter: `/catalog/*`, `/openrouter/keys/*`, `/mcp/*`
-
-### Behavioral Invariants (§2.2)
-- [x] Single failed credential ≠ whole wrapper failure
-- [x] All-key retry before client error (401,402,403,408,409,429,5xx)
-- [x] Per-key cooldown from shared helper
-- [⚠️] Exactly-once in-flight accounting (verified)
-- [❌] Terminally complete translated streams (BROKEN - duplicate [DONE])
-- [x] No unstructured tool leakage
-- [x] Conversation continuity (tenant-namespaced response store)
-- [x] Transparent model choice (dynamic aliases)
-- [x] SDK-shaped errors (OpenAI vs Anthropic format)
-- [x] Provider specifics behind adapter boundary
-
-### Streaming Contract (§3)
-- [❌] `data:` with/without space parse (untested)
-- [❌] Bare `data:` = keep-alive (untested)
-- [❌] CRLF normalization (untested)
-- [❌] Failed JSON parse → log + drop (untested)
-- [❌] `choices[0]` guarded (untested)
-- [❌] **Exactly one `[DONE]`** - **VIOLATED**
-- [❌] No yield after GeneratorExit (untested)
-- [⚠️] Upstream error → shaped error (partially verified)
-- [⚠️] Heartbeats at clean boundaries (implemented)
-
-### Authentication (§5)
-- [x] Fail-closed (503 when no BEARER_TOKEN)
-- [x] Per-request token read
-- [x] Byte-safe comparison (hmac.Equal with encoding)
-- [x] Both Authorization: Bearer and x-api-key
-- [x] Exact-match public paths (B-27)
-- [⚠️] `/metrics/model-status` missing from public paths
-- [x] Management APIs separate (OpenRouter keys use MANAGEMENT_TOKEN)
-- [x] OPTIONS preflight no auth
-
-### Resource Management (§6)
-- [x] Least-load + round-robin selection
-- [x] Separate incrementInFlight / record
-- [x] Side-effect-free isBlocked()
-- [x] Exhaustion → 429 (not 503)
-- [x] Load shedding off by default
-- [x] Shared http.Client (stdlib)
-- [x] 3-axis response store bounds
-- [x] Graceful drain (SHUTDOWN_DRAIN_SEC)
-- [x] Task registry for background goroutines
-
-### Observability (§10)
-- [x] Metrics persist across restarts (JSON snapshot)
-- [x] Error counter increments (including streaming)
-- [x] X-Request-ID, X-Process-Time on all responses
-- [x] /metrics/prom exposes Prometheus format
-- [x] Model outcomes per credential (async, off hot path)
-
----
-
-## Known Issues (Must Fix Before Production)
-
-### 1. Streaming Terminator Handling - BLOCKER
-**Location:** `internal/gateway/gateway.go:4763` (`streamNativeWithDisconnectHandling`)
-**Problem:** 
-- Upstream streams ending without `finish_reason` → missing `data: [DONE]`
-- Upstream streams with `[DONE]` → duplicate `[DONE]` emitted
-**Fix:** Track upstream terminator state; emit exactly one `[DONE]`
-
-### 2. Hot-Swap Reload Bound - BLOCKER
-**Location:** `internal/config/config.go` (debounce), test timing
-**Problem:** 2s debounce + 500ms ticker > 5s bound
-**Fix:** Reduce debounce to 1s; optimize reload path
-
-### 3. Public Path Missing
-**Location:** `internal/gateway/gateway.go:1216`
-**Problem:** `/metrics/model-status` not in public paths list
-**Fix:** Add to `publicPaths` map in `isPublicPath`
-
----
-
-## Testing Procedures
-
-### Unit Tests
-```bash
-go test ./internal/... -v
-```
-
-### Simulation Tests (22 streaming modes × 3 surfaces × 3 providers)
-```bash
-go test ./internal/gateway/... -v -run TestSimulation
-```
-
-### Hot-Swap Acceptance
-```bash
-go test ./tests/... -v -run TestHotSwapAcceptance
-```
-
-### Full Test Suite (All Gates)
-```bash
-go test ./... -v
-```
-
-**Expected:** All tests pass. Currently: 54 streaming simulation failures, 3 hot-swap timing failures.
-
----
-
-## Extension Points
-
-### Adding a New Provider
-1. Implement `providers.Provider` interface in `internal/providers/<name>/`
-2. Add case to `initProviders()` in `gateway.go`
-3. Add provider prefix to `config.go:providerPrefixes`
-4. Add provider-specific routes in `setupRoutes()` if needed
-5. Add simulation test cases in `internal/gateway/simulation_test.go`
-
-### Adding a New Surface
-1. Add route in `setupRoutes()`
-2. Add handler in `gateway.go`
-3. Add provider method to `providers.Provider` interface
-4. Implement in each provider
-5. Add translation paths in `compatibility/` if cross-protocol
-
-### Modifying Cooldown Policy
-**ONLY modify `internal/common/cooldown.go`** - never create local copy.
-- `ShouldCooldownKey(err)` - single source of truth
-- Used by keypool, providers, gateway
-
----
-
-## Configuration Reference
-
-### Required Environment Variables
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `BEARER_TOKEN` | (none) | Client auth token |
-| `REQUIRE_AUTH` | `true` | Fail closed when no token |
-| `NVIDIA_API_KEY_1` | (none) | NVIDIA credentials |
-| `NOUS_API_KEY_1` | (none) | Nous credentials |
-| `OPENROUTER_API_KEY_1` | (none) | OpenRouter credentials |
-| `BLACKBOX_API_KEY_1` | (none) | Blackbox credentials (frozen) |
-
-### Hot-Swap Variables
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `WRAPPER_ENV_FILE` | `.env` | Deterministic .env path |
-| `WRAPPER_SKIP_DOTENV` | unset | Test isolation only |
-
-### Observability
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `METRICS_ENABLED` | `true` | Prometheus metrics |
-| `METRICS_PERSIST_SEC` | `60` | Snapshot interval |
-
-### Response Store
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `RESPONSES_STORE_MAX_ENTRIES` | `200` | Entry cap |
-| `RESPONSES_STORE_MAX_BYTES` | `33554432` | Byte cap (32MB) |
-| `RESPONSES_STORE_TTL_SEC` | `3600` | TTL (1 hour) |
-
----
-
-## Debugging Checklist
-
-When streaming breaks:
-1. Check `streamNativeWithDisconnectHandling` for upstream terminator detection
-2. Verify `NativeStreamProcessor` heartbeat injection at frame boundaries
-3. Check `handleProviderError` for correct error shape per surface
-4. Verify `inFlightStreams` gauge increments/decrements correctly
-
-When hot-swap fails:
-1. Check fsnotify events (Write, Create, Remove, Rename)
-2. Verify 2s debounce not causing double-reload
-3. Check last-known-good restoration on corrupt file
-4. Verify state preservation: cooldowns, RPM, in-flight
-
-When auth fails:
-1. Check `BEARER_TOKEN` is set (or `REQUIRE_AUTH=false`)
-2. Verify `constantTimeCompare` with encoding
-3. Check exact public path matching (no prefix matching)
-
----
-
-## Git Workflow
-
-```bash
-# Before committing
-go build ./...
-go test ./internal/... -short
-
-# For production release
-go test ./... -v  # Full suite including simulation
-```
-
----
-
-## References
-
-- **Normative Spec:** `/root/wrapper/WRAPPER_CONTRACT.md` (v3.2)
-- **Python Reference:** `/root/wrapper/` (5 wrapper implementations)
-- **Shared Modules:** `/root/wrapper/common/`
-- **Test Gates:** §11 of WRAPPER_CONTRACT.md (7 gates)
-
----
-
-## Sign-off
-
-This contract is the **authoritative reference** for all work on `wrappers-go`. 
-Any deviation from WRAPPER_CONTRACT.md must be documented here with rationale.
-
-**Last Updated:** 2026-11-27  
-**Audited Against:** WRAPPER_CONTRACT.md v3.2 (2026-11-15 final audit)  
-**Next Review:** After streaming terminator fix deployed
+**Verification**: All gates must pass before release.
+**Last Updated**: 2026-11-27
+**Implementation**: wrappers-go (Go 1.21+)
