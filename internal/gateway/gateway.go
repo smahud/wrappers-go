@@ -1380,6 +1380,7 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"object": "list", "data": data})
 			return
 		}
+	}
 
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
@@ -1430,6 +1431,8 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 				return
 			}
 		}
+
+		// Try Coarena direct model ID
 			if err == nil {
 				c.JSON(http.StatusOK, gin.H{
 					"id":           meta.ID,
@@ -1444,6 +1447,7 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 				return
 			}
 		}
+
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid model ID format. Expected: wrapper-<provider>/<model-id> or direct model ID",
 		})
@@ -2824,10 +2828,11 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 				}
 			}
 			// For Coarena, check native discovery
-						if g.planCache != nil {
-						}
-					}
+			if name == "coarena" {
+				if g.planCache != nil {
+					plan = g.planCache.GetOrDefault(name, clientProtocol, modelID, "")
 				}
+				return name, modelID, plan, nil
 			}
 			// For NVIDIA and OpenRouter, check if they support the model
 			if name == "nvidia" || name == "openrouter" {
@@ -4907,9 +4912,6 @@ func (g *Gateway) handleProviderError(c *gin.Context, provider string, err error
 		return
 	}
 	if pe, ok := err.(*openrouter.ProviderError); ok {
-		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
-		return
-	}
 		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
 		return
 	}
