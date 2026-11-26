@@ -374,6 +374,46 @@ func (m *Metrics) RecordResponseStoreOp(operation, status string) {
 	}
 }
 
+// IncInFlightStreams increments the in-flight streams gauge
+func (m *Metrics) IncInFlightStreams(provider string) {
+	if !m.enabled {
+		return
+	}
+	m.InFlightStreams.WithLabelValues(provider).Inc()
+}
+
+// DecInFlightStreams decrements the in-flight streams gauge
+func (m *Metrics) DecInFlightStreams(provider string) {
+	if !m.enabled {
+		return
+	}
+	m.InFlightStreams.WithLabelValues(provider).Dec()
+}
+
+// SetKeyPoolSize sets the key pool size gauge
+func (m *Metrics) SetKeyPoolSize(provider, status string, value float64) {
+	if !m.enabled {
+		return
+	}
+	m.KeyPoolSize.WithLabelValues(provider, status).Set(value)
+}
+
+// IncKeyPoolSize increments the key pool size gauge
+func (m *Metrics) IncKeyPoolSize(provider, status string) {
+	if !m.enabled {
+		return
+	}
+	m.KeyPoolSize.WithLabelValues(provider, status).Inc()
+}
+
+// DecKeyPoolSize decrements the key pool size gauge
+func (m *Metrics) DecKeyPoolSize(provider, status string) {
+	if !m.enabled {
+		return
+	}
+	m.KeyPoolSize.WithLabelValues(provider, status).Dec()
+}
+
 // startPersistence starts the background ticker for metrics persistence
 func (m *Metrics) startPersistence() {
 	m.persistWG.Add(1)

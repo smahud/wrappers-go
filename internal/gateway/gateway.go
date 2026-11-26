@@ -37,53 +37,8 @@ import (
 	"go.uber.org/zap"
 )
 
-var (
-	requestCounter = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "gateway_requests_total",
-		Help: "Total number of requests",
-	}, []string{"provider", "surface", "method", "status"})
-
-	requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "gateway_request_duration_seconds",
-		Help:    "Request duration in seconds",
-		Buckets: prometheus.DefBuckets,
-	}, []string{"provider", "surface"})
-
-	inFlightStreams = promauto.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "gateway_inflight_streams",
-		Help: "Number of in-flight streaming requests",
-	}, []string{"provider"})
-
-	keyPoolSize = promauto.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "gateway_key_pool_size",
-		Help: "Number of keys in pool",
-	}, []string{"provider", "status"})
-
-	discoveryCounter = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "gateway_discovery_total",
-		Help: "Total number of discovery operations",
-	}, []string{"provider", "result"})
-
-	planCacheHits = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "gateway_plan_cache_hits_total",
-		Help: "Number of route plan cache hits",
-	}, []string{"provider"})
-
-	planCacheMisses = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "gateway_plan_cache_misses_total",
-		Help: "Number of route plan cache misses",
-	}, []string{"provider"})
-
-	translationCounter = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "gateway_translation_total",
-		Help: "Total number of translations performed",
-	}, []string{"provider", "from", "to", "status"})
-
-	responseStoreOps = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "gateway_response_store_ops_total",
-		Help: "Response store operations",
-	}, []string{"operation", "status"})
-)
+// Metrics are now registered in the telemetry package to ensure they appear on /metrics/prom
+// See internal/telemetry/telemetry.go for metric definitions
 
 // Gateway is the main HTTP gateway
 type Gateway struct {
@@ -993,7 +948,7 @@ func processTimeMiddleware() gin.HandlerFunc {
 	}
 }
 
-func metricsMiddleware() gin.HandlerFunc {
+func (g *Gateway) metricsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
@@ -1002,9 +957,8 @@ func metricsMiddleware() gin.HandlerFunc {
 		provider := c.GetString("provider")
 		surface := c.GetString("surface")
 
-		if provider != "" && surface != "" {
-			requestCounter.WithLabelValues(provider, surface, c.Request.Method, fmt.Sprintf("%d", status)).Inc()
-			requestDuration.WithLabelValues(provider, surface).Observe(time.Since(start).Seconds())
+		if provider != "" && surface != "" && g.metrics != nil {
+			g.metrics.RecordRequest(provider, surface, c.Request.Method, status, time.Since(start))
 		}
 	}
 }
