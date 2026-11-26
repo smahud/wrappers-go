@@ -1052,6 +1052,15 @@ func (m *Manager) getSupportedProtocols(provider string) []string {
 		return protocols
 	}
 }
+func (m *Manager) isKnownProvider(provider string) bool {
+	switch provider {
+	case "nvidia", "nous", "openrouter", "blackbox", "frozen", "opencode":
+		return true
+	default:
+		return false
+	}
+}
+
 func (m *Manager) getCapabilityLocked(provider, protocol, model, credentialHash string) *ProtocolCapability {
 	key := capabilityKey(provider, protocol, model, credentialHash)
 	if cap, ok := m.capabilities[key]; ok {
