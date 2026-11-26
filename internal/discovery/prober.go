@@ -570,23 +570,10 @@ func (cf *CatalogFetcher) inferCapabilities(model *CatalogModel) {
 
 	// Check metadata
 	if meta := model.Metadata; meta != nil {
-		if mods, ok := meta["input_modalities"].([]interface{}); ok {
-			for _, mod := range mods {
-				if mod == "text" {
-					supportsChat = true
-					supportsResponses = true
-					supportsMessages = true
-					break
-				}
-			}
-		}
-		if _, ok := meta["supports_tools"].(bool); ok {
-			supportsChat = true
-			supportsResponses = true
-			supportsMessages = true
-		}
-		// Check for explicit protocol support
-		if protocols, ok := meta["protocols"].([]interface{}); ok {
+		// Check for explicit protocol support FIRST (most authoritative)
+		hasExplicitProtocols := false
+		if protocols, ok := meta["protocols"].([]interface{}); ok && len(protocols) > 0 {
+			hasExplicitProtocols = true
 			for _, p := range protocols {
 				switch strings.ToLower(fmt.Sprintf("%v", p)) {
 				case "chat", "chat_completions":
@@ -596,6 +583,24 @@ func (cf *CatalogFetcher) inferCapabilities(model *CatalogModel) {
 				case "messages", "anthropic":
 					supportsMessages = true
 				}
+			}
+		}
+
+		// Only infer from input_modalities if no explicit protocols specified
+		if !hasExplicitProtocols {
+			if mods, ok := meta["input_modalities"].([]interface{}); ok {
+				for _, mod := range mods {
+					if mod == "text" {
+						// Text modality implies chat support at minimum
+						supportsChat = true
+						// Don't assume responses/messages from text modality alone
+						break
+					}
+				}
+			}
+			if _, ok := meta["supports_tools"].(bool); ok {
+				supportsChat = true
+				// Don't assume responses/messages from tools alone
 			}
 		}
 	}

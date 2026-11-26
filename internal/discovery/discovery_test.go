@@ -810,7 +810,7 @@ func TestAtomicPlanSnapshots(t *testing.T) {
 		ModelDiscoveryInterval:    1 * time.Hour,
 		DataDir:                   t.TempDir(),
 		Providers: map[string]*config.ProviderConfig{
-			"provider": {
+			"nvidia": {
 				Enabled:  true,
 				BaseURL:  mock.URL(),
 				APIKeys:  []string{"test-key"},
@@ -819,7 +819,7 @@ func TestAtomicPlanSnapshots(t *testing.T) {
 		},
 	}
 	keyPools := make(map[string]*keypool.Pool)
-	keyPools["provider"] = keypool.New("provider", cfg.Providers["provider"], logger)
+	keyPools["nvidia"] = keypool.New("nvidia", cfg.Providers["nvidia"], logger)
 
 	mgr, err := NewManager(cfg, logger, metrics, keyPools, cfg.DataDir)
 	if err != nil {
@@ -830,19 +830,19 @@ func TestAtomicPlanSnapshots(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 
 	// Get plans before invalidation
-	planBefore := mgr.GetPlan("provider", "chat", "", "")
+	planBefore := mgr.GetPlan("nvidia", "chat", "", "")
 	if planBefore == nil {
 		t.Fatal("Expected plan before invalidation, got nil")
 	}
 	genBefore := planBefore.Generation
 
 	// Invalidate and recompile
-	mgr.InvalidateProvider("provider")
+	mgr.InvalidateProvider("nvidia")
 	// Wait for recompilation - compilePlans is synchronous but we need to ensure it completes
 	time.Sleep(500 * time.Millisecond)
 
 	// Get plans after invalidation
-	planAfter := mgr.GetPlan("provider", "chat", "", "")
+	planAfter := mgr.GetPlan("nvidia", "chat", "", "")
 	if planAfter == nil {
 		t.Fatal("Expected plan after invalidation, got nil")
 	}
@@ -853,7 +853,7 @@ func TestAtomicPlanSnapshots(t *testing.T) {
 	}
 
 	// Verify plan is consistent (atomic snapshot)
-	if planAfter.Provider != "provider" || planAfter.ClientProtocol != "chat" {
+	if planAfter.Provider != "nvidia" || planAfter.ClientProtocol != "chat" {
 		t.Errorf("Plan corrupted after invalidation: %+v", planAfter)
 	}
 

@@ -875,7 +875,11 @@ func (m *Manager) InvalidateCredential(provider, credentialHash string) {
 	// Phase 3: Recompile plans (without lock - compilePlans acquires its own)
 	m.compilePlans()
 
-	m.logger.Info("Invalidated credential capabilities", zap.String("provider", provider), zap.String("credential", credentialHash[:8]+"..."), zap.Int64("generation", gen))
+	credShort := credentialHash
+if len(credShort) > 8 {
+    credShort = credShort[:8] + "..."
+}
+m.logger.Info("Invalidated credential capabilities", zap.String("provider", provider), zap.String("credential", credShort), zap.Int64("generation", gen))
 }
 
 // ============================================================
@@ -928,11 +932,19 @@ func (m *Manager) compileProviderPlans(provider, clientProtocol string, pc *conf
 	// Get supported upstream protocols for this provider
 	supportedProtocols := m.getSupportedProtocols(provider)
 
+	// Check if this is a known provider with hardcoded support
+	isKnownProvider := false
+	switch provider {
+	case "nvidia", "nous", "openrouter", "coarena":
+		isKnownProvider = true
+	}
+
 	// Find the best upstream protocol for this client protocol
 	// Priority:
 	// 1. Native (same protocol) if supported
 	// 2. Special fallback: Responses/Messages -> Chat ONLY for definitive 404/405/501
 	// 3. Translation to another supported protocol
+	// 4. For known providers with no capabilities, assume native support
 	var bestUpstream string
 	var bestMode string
 	var bestConverter string
@@ -997,6 +1009,15 @@ func (m *Manager) compileProviderPlans(provider, clientProtocol string, pc *conf
 					break // Use first supported upstream
 				}
 			}
+		}
+
+		// Fallback: For known providers with no capabilities, assume native support
+		// This handles the case after invalidation when capabilities haven't been re-probed yet
+		if bestUpstream == "" && isKnownProvider {
+			bestUpstream = clientProtocol
+			bestMode = "native"
+			bestConverter = ""
+			bestPath = "/" + clientProtocol
 		}
 	}
 

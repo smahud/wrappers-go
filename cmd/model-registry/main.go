@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -49,9 +47,8 @@ type ProviderEntry struct {
 
 func main() {
 	var (
-		port     = flag.Int("port", 9200, "Port to listen on")
-		dataDir  = flag.String("data-dir", "/var/lib/wrappers-go/model-registry", "Data directory")
-		logLevel = flag.String("log-level", "info", "Log level")
+		port    = flag.Int("port", 9200, "Port to listen on")
+		dataDir = flag.String("data-dir", "/var/lib/wrappers-go/model-registry", "Data directory")
 	)
 	flag.Parse()
 
@@ -84,7 +81,7 @@ func main() {
 	go func() {
 		logger.Info("Model Registry listening", zap.String("addr", registry.server.Addr))
 		if err := registry.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+			logger.Fatal("Server error", zap.Error(err))
 		}
 	}()
 
