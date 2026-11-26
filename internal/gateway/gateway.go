@@ -1380,7 +1380,6 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"object": "list", "data": data})
 			return
 		}
-	}
 
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
@@ -1464,22 +1463,6 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 		if provider == "nous" {
 			if nousProv, ok := g.providers["nous"].(*nous.NousProvider); ok {
 				meta, err := nousProv.GetModelMetadata(c.Request.Context(), upstreamID)
-				if err == nil {
-					c.JSON(http.StatusOK, gin.H{
-						"id":           meta.ID,
-						"object":       meta.Object,
-						"created":      meta.Created,
-						"owned_by":     meta.OwnedBy,
-						"metadata":     meta.Metadata,
-						"capabilities": meta.Capabilities,
-						"streaming":    meta.Streaming,
-						"endpoints":    meta.Endpoints,
-					})
-					return
-				}
-			}
-		}
-		// Try Coarena native metadata
 				if err == nil {
 					c.JSON(http.StatusOK, gin.H{
 						"id":           meta.ID,
