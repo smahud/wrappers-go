@@ -530,7 +530,9 @@ This implementation targets **full compliance with WRAPPER_CONTRACT.md v3.3**.
 
 - [WRAPPER_CONTRACT.md](WRAPPER_CONTRACT.md) — Normative specification (v3.3)
 - [CONTRACT.md](CONTRACT.md) — Go-specific implementation contract
+- [CRLF_AUDIT_REPORT.md](CRLF_AUDIT_REPORT.md) — §3.1 CRLF normalization audit
 - [AUDIT_Nous_Feature_Comparison.md](AUDIT_Nous_Feature_Comparison.md) — Nous provider audit
+- [AUDIT_REPORT.md](AUDIT_REPORT.md) — Full audit report
 - [deploy/systemd/](deploy/systemd/) — Systemd unit files
 - [tests/parity/parity_test.go](tests/parity/parity_test.go) — CI parity guards
 - [internal/streaming/sse.go](internal/streaming/sse.go) — 22 streaming modes
