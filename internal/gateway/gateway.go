@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -27,6 +26,7 @@ import (
 	"github.com/smahud/wrappers-go/internal/discovery"
 	"github.com/smahud/wrappers-go/internal/keypool"
 	"github.com/smahud/wrappers-go/internal/providers"
+	"github.com/smahud/wrappers-go/internal/providers/coarena"
 	"github.com/smahud/wrappers-go/internal/providers/frozen"
 	"github.com/smahud/wrappers-go/internal/providers/nous"
 	"github.com/smahud/wrappers-go/internal/providers/nvidia"
@@ -309,9 +309,6 @@ func NewTestGateway(t *testing.T, cfg *config.Config, mockProviders map[string]p
 	logger := telemetry.NewLogger("DEBUG")
 	metrics := telemetry.NewMetrics(false, cfg.DataDir, cfg.MetricsPersistSec)
 
-	// Set logger on config for hot reload watcher
-	cfg.SetLogger(logger)
-
 	respStoreMaxEntries := cfg.ResponsesStoreMaxEntries
 	if respStoreMaxEntries <= 0 {
 		respStoreMaxEntries = 200
@@ -425,6 +422,8 @@ func (g *Gateway) initProviders() error {
 			prov, err = nous.NewNousProvider(pc, kp, g.logger, g.metrics, g.responseStore)
 		case "openrouter":
 			prov, err = openrouter.NewOpenRouterProvider(pc, kp, g.logger, g.metrics)
+		case "coarena":
+			prov, err = coarena.NewCoarenaProvider(pc, kp, g.logger, g.metrics)
 		case "blackbox":
 			prov = frozen.NewFrozenProvider("blackbox", g.logger)
 		case "opencode":
@@ -737,6 +736,8 @@ func (g *Gateway) onConfigReload(newCfg *config.Config) error {
 					prov, err = nous.NewNousProvider(pc, kp, g.logger, g.metrics, g.responseStore)
 				case "openrouter":
 					prov, err = openrouter.NewOpenRouterProvider(pc, kp, g.logger, g.metrics)
+				case "coarena":
+					prov, err = coarena.NewCoarenaProvider(pc, kp, g.logger, g.metrics)
 				case "blackbox":
 					prov = frozen.NewFrozenProvider("blackbox", g.logger)
 				case "opencode":
@@ -1359,6 +1360,8 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 	}
 
 	// Try Coarena provider (native discovery)
+	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
+		models, err := coarenaProv.DiscoverModels(c.Request.Context())
 		if err == nil && len(models) > 0 {
 			data := make([]gin.H, 0, len(models))
 			for _, m := range models {
@@ -1371,6 +1374,7 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 				})
 			}
 			// Add dynamic aliases if configured
+			if coarenaProv.DynamicAliasTarget() != "" {
 				for _, alias := range []string{"sonnet", "opus", "haiku"} {
 					data = append(data, gin.H{
 						"id":            alias,
@@ -1378,6 +1382,7 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 						"created":       0,
 						"owned_by":      "alias",
 						"dynamic_alias": true,
+						"rooted_model":  coarenaProv.DynamicAliasTarget(),
 					})
 				}
 			}
@@ -1385,6 +1390,7 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 			return
 		}
 	}
+
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
 	cfg := g.config.Snapshot()
@@ -1434,7 +1440,8 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 				return
 			}
 		}
-		// Try Coarena native metadata
+		if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
+			meta, err := coarenaProv.GetModelMetadata(c.Request.Context(), modelID)
 			if err == nil {
 				c.JSON(http.StatusOK, gin.H{
 					"id":           meta.ID,
@@ -1484,6 +1491,9 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 			}
 		}
 		// Try Coarena native metadata
+		if provider == "coarena" {
+			if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
+				meta, err := coarenaProv.GetModelMetadata(c.Request.Context(), upstreamID)
 				if err == nil {
 					c.JSON(http.StatusOK, gin.H{
 						"id":           meta.ID,
@@ -1522,6 +1532,15 @@ func (g *Gateway) handleAPITags(c *gin.Context) {
 		}
 	}
 
+	// Try Coarena provider for Ollama-compatible tags
+	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
+		tags, err := coarenaProv.GetOllamaTags(c.Request.Context())
+		if err == nil {
+			c.JSON(http.StatusOK, tags)
+			return
+		}
+	}
+
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
 	tags := make([]gin.H, 0, len(models))
@@ -1546,6 +1565,14 @@ func (g *Gateway) handleCapabilities(c *gin.Context) {
 		nousCaps, err := nousProv.GetCapabilities(c.Request.Context())
 		if err == nil {
 			caps["nous"] = nousCaps
+		}
+	}
+
+	// Try Coarena provider for detailed capabilities
+	if coarenaProv, ok := g.providers["coarena"].(*coarena.CoarenaProvider); ok {
+		coarenaCaps, err := coarenaProv.GetCapabilities(c.Request.Context())
+		if err == nil {
+			caps["coarena"] = coarenaCaps
 		}
 	}
 
@@ -2806,7 +2833,9 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	var priority []string
 	switch clientProtocol {
 	case "responses", "messages":
+		priority = []string{"nous", "nvidia", "openrouter", "coarena"}
 	case "chat":
+		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2814,6 +2843,7 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	case "rerank", "ranking", "engines", "events":
 		priority = []string{"nvidia"}
 	default:
+		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
 	}
 	for _, name := range priority {
 		pc, ok := cfg.Providers[name]
@@ -2833,8 +2863,13 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 				}
 			}
 			// For Coarena, check native discovery
+			if name == "coarena" {
+				if coarenaProv, ok := prov.(*coarena.CoarenaProvider); ok {
+					if coarenaProv.IsKnownModel(modelID) {
 						if g.planCache != nil {
+							plan = g.planCache.GetOrDefault("coarena", clientProtocol, modelID, "")
 						}
+						return "coarena", modelID, plan, nil
 					}
 				}
 			}
@@ -2869,7 +2904,9 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	var priority []string
 	switch surface {
 	case "responses", "messages":
+		priority = []string{"nous", "nvidia", "openrouter", "coarena"}
 	case "chat":
+		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2877,6 +2914,7 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	case "rerank", "ranking", "engines", "events":
 		priority = []string{"nvidia"}
 	default:
+		priority = []string{"nvidia", "openrouter", "nous", "coarena"}
 	}
 
 	for _, name := range priority {
@@ -4771,10 +4809,7 @@ func (p *pipeResponseWriter) Flush() {
 }
 
 // streamNativeWithDisconnectHandling handles native streaming with proper client disconnect handling
-// and backpressure management. Enforces streaming contract per §3.1-3.6:
-// - Ensures [DONE] terminator at most once (deduplicates upstream duplicates)
-// - Ensures [DONE] emitted even if upstream omits it (nofinish mode)
-// - Properly handles mid-stream errors without fabricating success
+// and backpressure management
 func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypool.Key, req interface{}, prov providers.Provider, providerName, surface string, start time.Time) error {
 	logger := g.logger.Named("stream_native_" + surface)
 
@@ -4825,49 +4860,8 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 	heartbeatTicker := time.NewTicker(15 * time.Second)
 	defer heartbeatTicker.Stop()
 
-	// Streaming contract enforcement state
-	doneEmitted := false
-
 	bytesWritten := int64(0)
 	maxBufferSize := int64(10 * 1024 * 1024) // 10MB max buffered
-
-	// Helper to write data downstream and check for [DONE]
-	writeDownstream := func(data []byte) error {
-		// Check if this chunk contains [DONE]
-		dataStr := string(data)
-		if strings.Contains(dataStr, "[DONE]") {
-			// Count occurrences
-			doneCount := strings.Count(dataStr, "[DONE]")
-			if !doneEmitted {
-				// First [DONE] - allow it through
-				doneEmitted = true
-			} else if doneCount > 0 {
-				// Duplicate [DONE] - strip it out per contract (§3.5: at most once)
-				// Remove all [DONE] occurrences from this chunk
-				data = []byte(strings.ReplaceAll(dataStr, "data: [DONE]\n\n", ""))
-				data = []byte(strings.ReplaceAll(string(data), "data: [DONE]\n", ""))
-				data = []byte(strings.ReplaceAll(string(data), "[DONE]\n\n", ""))
-				data = []byte(strings.ReplaceAll(string(data), "[DONE]\n", ""))
-				data = []byte(strings.ReplaceAll(string(data), "[DONE]", ""))
-				// If after stripping there's nothing left, skip write
-				if len(bytes.TrimSpace(data)) == 0 {
-					return nil
-				}
-			}
-		}
-		if len(data) > 0 {
-			if _, werr := c.Writer.Write(data); werr != nil {
-				logger.Error("Downstream write error",
-					zap.String("provider", providerName),
-					zap.String("surface", surface),
-					zap.Error(werr))
-				return werr
-			}
-			flusher.Flush()
-			bytesWritten += int64(len(data))
-		}
-		return nil
-	}
 
 	for {
 		select {
@@ -4889,15 +4883,6 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 					g.metrics.RecordError(providerName, surface, "upstream_stream_error")
 				}
 			}
-			// Upstream closed - if we haven't emitted [DONE], emit it now (nofinish handling)
-			if !doneEmitted {
-				if _, err := c.Writer.Write([]byte("data: [DONE]\n\n")); err != nil {
-					logger.Error("Final [DONE] write error", zap.Error(err))
-					return err
-				}
-				flusher.Flush()
-				doneEmitted = true
-			}
 			return err
 		case <-heartbeatTicker.C:
 			// Emit heartbeat at clean frame boundary
@@ -4911,7 +4896,6 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 			if bytesWritten > maxBufferSize {
 				logger.Warn("Backpressure: buffer full, pausing read",
 					zap.String("provider", providerName),
-					zap.String("surface", surface),
 					zap.Int64("bytes_written", bytesWritten))
 				time.Sleep(100 * time.Millisecond)
 				continue
@@ -4924,39 +4908,25 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 
 			n, err := pr.Read(buf)
 			if n > 0 {
-				if err := writeDownstream(buf[:n]); err != nil {
-					return err
+				if _, werr := c.Writer.Write(buf[:n]); werr != nil {
+					logger.Error("Downstream write error",
+						zap.String("provider", providerName),
+						zap.Error(werr))
+					return werr
 				}
+				flusher.Flush()
+				bytesWritten += int64(n)
 			}
 			if err == io.EOF {
-				// Upstream closed - if we haven't emitted [DONE], emit it now (nofinish handling per §3.5)
-				if !doneEmitted {
-					if _, err := c.Writer.Write([]byte("data: [DONE]\n\n")); err != nil {
-						logger.Error("Final [DONE] write error on EOF", zap.Error(err))
-						return err
-					}
-					flusher.Flush()
-					doneEmitted = true
-				}
 				return nil
 			}
 			if err != nil {
 				logger.Error("Upstream read error",
 					zap.String("provider", providerName),
-					zap.String("surface", surface),
 					zap.Error(err))
 				// Record streaming error to metrics
 				if g.metrics != nil {
 					g.metrics.RecordError(providerName, surface, "upstream_read_error")
-				}
-				// On error, ensure [DONE] is emitted if not already (mid-stream error handling)
-				if !doneEmitted {
-					if _, err := c.Writer.Write([]byte("data: [DONE]\n\n")); err != nil {
-						logger.Error("Error [DONE] write error", zap.Error(err))
-					} else {
-						flusher.Flush()
-						doneEmitted = true
-					}
 				}
 				return err
 			}
@@ -4987,6 +4957,7 @@ func (g *Gateway) handleProviderError(c *gin.Context, provider string, err error
 		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
 		return
 	}
+	if pe, ok := err.(*coarena.ProviderError); ok {
 		c.JSON(pe.Status, gin.H{"error": gin.H{"type": pe.Code, "message": pe.Message}})
 		return
 	}
