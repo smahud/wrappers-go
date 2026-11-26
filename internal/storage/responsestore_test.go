@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -513,8 +513,6 @@ func TestStore_Stats(t *testing.T) {
 		t.Fatalf("NewResponseStore failed: %v", err)
 	}
 	defer rs.Close()
-
-	ctx := context.Background()
 
 	stats := rs.Stats()
 	expectedKeys := []string{"entries", "max_entries", "bytes", "max_bytes", "ttl_seconds"}

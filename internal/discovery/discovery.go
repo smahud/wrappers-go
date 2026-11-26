@@ -1023,7 +1023,7 @@ func (m *Manager) compileProviderPlans(provider, clientProtocol string, pc *conf
 	key := planKey(provider, clientProtocol, "", "")
 	m.plans[key] = plan
 }
-}
+
 func (m *Manager) getSupportedProtocols(provider string) []string {
 	// First check hardcoded known providers
 	switch provider {
@@ -1053,7 +1053,6 @@ func (m *Manager) getSupportedProtocols(provider string) []string {
 	}
 }
 
-		return protocols
 func (m *Manager) getCapabilityLocked(provider, protocol, model, credentialHash string) *ProtocolCapability {
 	key := capabilityKey(provider, protocol, model, credentialHash)
 	if cap, ok := m.capabilities[key]; ok {

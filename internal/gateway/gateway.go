@@ -1354,35 +1354,6 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 		}
 	}
 
-	// Try Coarena provider (native discovery)
-		if err == nil && len(models) > 0 {
-		if err == nil && len(models) > 0 {
-			data := make([]gin.H, 0, len(models))
-			for _, m := range models {
-				data = append(data, gin.H{
-					"id":       m.ID,
-					"object":   m.Object,
-					"created":  m.Created,
-					"owned_by": m.OwnedBy,
-					"metadata": m.Metadata,
-				})
-			}
-			// Add dynamic aliases if configured
-				for _, alias := range []string{"sonnet", "opus", "haiku"} {
-					data = append(data, gin.H{
-						"id":            alias,
-						"object":        "model",
-						"created":       0,
-						"owned_by":      "alias",
-						"dynamic_alias": true,
-					})
-				}
-			}
-			c.JSON(http.StatusOK, gin.H{"object": "list", "data": data})
-			return
-		}
-	}
-
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
 	cfg := g.config.Snapshot()
@@ -1434,23 +1405,7 @@ func (g *Gateway) handleGetModel(c *gin.Context) {
 			}
 		}
 
-		// Try Coarena direct model ID
-		if err == nil {
-			c.JSON(http.StatusOK, gin.H{
-				"id":           meta.ID,
-				"object":       meta.Object,
-				"created":      meta.Created,
-				"owned_by":     meta.OwnedBy,
-				"metadata":     meta.Metadata,
-				"capabilities": meta.Capabilities,
-				"streaming":    meta.Streaming,
-				"endpoints":    meta.Endpoints,
-			})
-			return
-		}
-	}
-
-	c.JSON(http.StatusBadRequest, gin.H{
+		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid model ID format. Expected: wrapper-<provider>/<model-id> or direct model ID",
 		})
 		return
@@ -1530,11 +1485,6 @@ func (g *Gateway) handleCapabilities(c *gin.Context) {
 		nousCaps, err := nousProv.GetCapabilities(c.Request.Context())
 		if err == nil {
 			caps["nous"] = nousCaps
-		}
-	}
-
-	// Try Coarena provider for detailed capabilities
-		if err == nil {
 		}
 	}
 
@@ -2795,7 +2745,9 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	var priority []string
 	switch clientProtocol {
 	case "responses", "messages":
+		// No explicit priority - will use fallback to all available providers
 	case "chat":
+		// No explicit priority - will use fallback to all available providers
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2820,12 +2772,6 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 						return "nous", modelID, plan, nil
 					}
 				}
-			}
-			// For Coarena, check native discovery
-				if g.planCache != nil {
-					plan = g.planCache.GetOrDefault(name, clientProtocol, modelID, "")
-				}
-				return name, modelID, plan, nil
 			}
 			// For NVIDIA and OpenRouter, check if they support the model
 			if name == "nvidia" || name == "openrouter" {
@@ -2857,7 +2803,9 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	var priority []string
 	switch surface {
 	case "responses", "messages":
+		// No explicit priority - will use fallback to all available providers
 	case "chat":
+		// No explicit priority - will use fallback to all available providers
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
