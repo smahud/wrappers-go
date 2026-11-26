@@ -1,466 +1,376 @@
-# WRAPPERS-GO CONTRACT
+# WRAPPER_CONTRACT.md - Project Contract & Reference
 
-**Version:** 1.0 (2026-11-27)  
-**Based on:** WRAPPER_CONTRACT.md v3.2 from `/root/wrapper`  
-**Status:** Normative specification for wrappers-go Go implementation
+## Overview
 
----
-
-## 1. Architecture Overview
-
-wrappers-go is a Go reimplementation of the Python wrapper fleet (`/root/wrapper`), providing a unified HTTP gateway for multiple LLM providers with:
-
-- **Protocol Translation:** OpenAI Chat ↔ Anthropic Messages ↔ OpenAI Responses
-- **Multi-Provider Support:** NVIDIA NIM, Nous Research, OpenRouter, Blackbox (frozen), OpenCode (frozen)
-- **Credential Management:** Per-provider key pools with cooldown, RPM limits, least-effective-load selection
-- **Hot Configuration Reload:** ≤5s bound, fsnotify + polling fallback, corrupt-file recovery
-- **Observability:** Prometheus metrics with disk persistence, structured logging
-
-### Provider Status
-| Provider | Status | Protocols |
-|----------|--------|-----------|
-| NVIDIA | Active | chat, responses, messages, embeddings, images, ranking, engines, events |
-| Nous | Active | chat, responses, messages (native discovery) |
-| OpenRouter | Active | chat, responses, messages, embeddings, images, catalog, keys, MCP |
-| Blackbox | Frozen | chat, responses, messages (stub) |
-| OpenCode | Frozen | chat, responses, messages (stub) |
-
-**Frozen providers:** Do not modify, test, or deploy until explicit reactivation.
+This document serves as the authoritative contract for the wrappers-go project. It defines the API surfaces, behavioral invariants, streaming contracts, and operational requirements that all agents must adhere to when patching, fixing, or upgrading this project.
 
 ---
 
-## 2. Required Surfaces (Per §2.1)
+## 1. Project Structure (Monorepo Layout)
 
-Every deployment MUST expose:
-
-| Surface | Endpoint | Auth | Rate-Limited |
-|---------|----------|------|--------------|
-| OpenAI Chat Completions | `POST /v1/chat/completions` | ✅ | ✅ |
-| OpenAI Responses | `POST /v1/responses` | ✅ | ✅ |
-| Anthropic Messages | `POST /v1/messages` | ✅ | ✅ |
-| Anthropic Token Counting | `POST /v1/messages/count_tokens` | ✅ | ✅ |
-| Model Discovery | `GET /v1/models`, `GET /api/tags` | ❌ (public) | ✅ |
-| Capabilities | `GET /v1/capabilities` | ❌ (public) | ✅ |
-| Health / Readiness | `GET /health`, `GET /ready` | ❌ (public) | ✅ |
-| Metrics | `GET /metrics`, `GET /metrics/prom`, `GET /metrics/model-status` | ✅ | ✅ |
-| Dashboard | `GET /dashboard` | ❌ (public) | ✅ |
-| Version | `GET /version` | ❌ (public) | ✅ |
-| Embeddings | `POST /v1/embeddings` | ✅ | ✅ |
-
-### Provider-Specific Extras (Permitted per §2.1)
-- NVIDIA: `/v1/ranking`, `/v1/images/*`, `/v1/engines`, `/events`
-- OpenRouter: `/catalog/*`, `/openrouter/keys/*`, `/mcp/*`
-
----
-
-## 3. Authentication Contract (Per §5)
-
-### 3.1 Dual-Credential Acceptance (MANDATORY)
 ```
-✅ Authorization: Bearer <token>     → validated against BEARER_TOKEN
-✅ x-api-key: <key>                  → validated against APIKeys list
-```
-Both evaluated **independently** — first valid credential wins.
-
-### 3.2 Fail-Closed Default
-- `REQUIRE_AUTH=true` (default) + no `BEARER_TOKEN` → **503 Service Unavailable**
-- Opt-out: `REQUIRE_AUTH=false` or `DISABLE_AUTH=true`
-
-### 3.3 Per-Request Token Re-Read
-- Token read from `os.Getenv()` / config snapshot on **every request**
-- Hot-reload and revocation take effect without restart
-
-### 3.4 Constant-Time Comparison
-- All token comparisons use `crypto/subtle.ConstantTimeCompare`
-- Both operands encoded to bytes (UTF-8) before comparison
-
-### 3.5 Public Paths (Exact Match + Method Gate)
-| Path | Methods |
-|------|---------|
-| `/health` | GET |
-| `/ready` | GET |
-| `/version` | GET |
-| `/metrics` | GET |
-| `/metrics/prom` | GET |
-| `/dashboard` | GET |
-| `/api/tags` | GET |
-| `/v1/models` | GET |
-| `/v1/capabilities` | GET |
-| `/*` | OPTIONS |
-
-**No prefix matching** — `/v1/models` does NOT match `/v1/models-internal`
-
-### 3.6 Privileged APIs
-- `/admin/*` → requires `ADMIN_TOKEN`
-- `/openrouter/keys/*` → requires `OPENROUTER_MANAGEMENT_TOKEN`
-- **Never** share inference bypass
-
----
-
-## 4. Configuration Schema
-
-### Global Environment Variables
-```bash
-# Required
-BEARER_TOKEN=              # Inference auth token
-API_KEYS=                  # Comma-separated global API keys (x-api-key)
-
-# Optional - Auth
-REQUIRE_AUTH=true          # Fail-closed when true (default)
-DISABLE_AUTH=false         # Explicit open mode
-ADMIN_TOKEN=               # Admin API token
-OPENROUTER_MANAGEMENT_TOKEN=  # OpenRouter key management
-
-# Optional - Server
-HOST=127.0.0.1
-PORT=9900
-LOG_LEVEL=INFO             # DEBUG, INFO, WARN, ERROR
-DATA_DIR=./data            # Persistence directory
-
-# Optional - Timeouts
-CONNECT_TIMEOUT_SEC=30
-REQUEST_TIMEOUT_SEC=600
-STREAM_SOCK_READ_TIMEOUT_SEC=300
-SHUTDOWN_DRAIN_SEC=30
-
-# Optional - Discovery
-PROTOCOL_DISCOVERY_INTERVAL_SEC=3600
-MODEL_DISCOVERY_INTERVAL_SEC=3600
-
-# Optional - Rate Limiting
-RATE_LIMIT_RPM=600
-RATE_LIMIT_COOLDOWN_SEC=65
-
-# Optional - Limits
-MAX_REQUEST_BYTES=10485760    # 10MB
-HEARTBEAT_INTERVAL_MS=5000
-
-# Optional - Metrics
-METRICS_ENABLED=true
-METRICS_PERSIST_SEC=60
-
-# Optional - Response Store
-RESPONSES_STORE_MAX_ENTRIES=200
-RESPONSES_STORE_MAX_BYTES=33554432
-RESPONSES_STORE_TTL_SEC=3600
-
-# Optional - Compatibility
-COMPATIBILITY_LAYER=1        # 1=OpenAI, 2=Anthropic, 3=Auto
-COMPATIBILITY_PROBE_TTL_SEC=300
-
-# Optional - Load Shedding
-LOAD_SHEDDING_ENABLED=false
-INFLIGHT_SOFT_CAP=1000
-
-# Optional - Hot Reload
-WRAPPER_SKIP_DOTENV=false    # Test isolation only
-WRAPPER_ENV_FILE=            # Explicit .env path
-```
-
-### Provider-Specific (Prefix: NVIDIA_, NOUS_, OPENROUTER_, COARENA_, BLACKBOX_, OPENCODE_)
-```bash
-{PREFIX}_ENABLED=false
-{PREFIX}_BASE_URL=
-{PREFIX}_API_KEY=            # Base key
-{PREFIX}_API_KEY_1=          # Additional keys (up to 20)
-{PREFIX}_SOFT_LIMIT_RPM=30
-{PREFIX}_HARD_LIMIT_RPM=40
-{PREFIX}_KEY_COOLDOWN_MAX_SEC=300
-{PREFIX}_FREE_ONLY=false
-{PREFIX}_FREE_MODEL_ALLOWLIST=
-{PREFIX}_DYNAMIC_ALIAS_TARGET=
-{PREFIX}_COMPATIBILITY_LAYER=1
-{PREFIX}_COMPATIBILITY_PROBE_TTL_SEC=300
-{PREFIX}_STREAM_IDLE_TIMEOUT_SEC=30
-{PREFIX}_STREAM_BUFFER_SIZE=32768
-{PREFIX}_STREAM_MAX_SIZE=10485760
-{PREFIX}_LOAD_SHEDDING_ENABLED=false
-```
-
-**Provider-Specific:**
-- NVIDIA: `NVIDIA_STREAM_USAGE_TELEMETRY`, `NVIDIA_STREAM_SOCK_READ_TIMEOUT_SEC=600`
-- OpenRouter: `OPENROUTER_MANAGEMENT_TOKEN` (falls back to global)
-- Coarena: `COARENA_CONCURRENCY_LIMIT=2`, `COARENA_STREAM_HEARTBEAT_INTERVAL`
-
----
-
-## 5. Behavioral Invariants (Per §2.2)
-
-1. **Single failed credential ≠ whole-wrapper failure** — Key pool tries all available keys
-2. **All-key retry before client error** — Retriable: 401,402,403,408,409,429,5xx
-3. **Per-key cooldown** — Only for retriable errors; **model-capacity errors MUST NOT cool credential**
-4. **Exactly-once in-flight accounting** — Reserved on acquire, released on completion/exception/disconnect
-5. **Terminally complete translated streams** — One `[DONE]` / `message_stop` / `response.completed`
-6. **No unstructured tool leakage** — Structured tool calls only
-7. **Conversation continuity** — `previous_response_id` preserves tool_calls context, tenant-namespaced
-8. **Transparent model choice** — No silent substitution; aliases are operator-bound
-9. **SDK-shaped errors** — OpenAI format on OpenAI surfaces, Anthropic on Messages
-10. **Provider specifics behind adapter boundary** — Internal details never leak
-
----
-
-## 6. Streaming Contract (Per §3)
-
-### 6.1 Upstream SSE Parsing
-- `data:` with/without space both parse
-- Bare `data:` = keep-alive, NOT end-of-stream
-- CRLF (`\r\n`) normalized before splitting
-- `id:`, `retry:`, `:` (comments) tolerated
-- Failed JSON parse → logged + dropped, never synthesized
-- `"choices": []` handled without `IndexError`
-- Trailing partial frame flushed
-
-### 6.2 Anthropic SSE Emission
-- Exactly one `message_start` + `message_stop`
-- Every `content_block_start` matched by `content_block_stop` same index
-- Parallel tool blocks stay open concurrently
-- `tool_use` blocks carry non-empty `name`
-- Reassembled `input_json_delta` = valid JSON per tool
-- `stop_reason` maps strictly: `stop→end_turn`, `length→max_tokens`, `tool_calls→tool_use`, `content_filter→refusal`
-
-### 6.3 Error Transparency
-- Upstream failure → Anthropic `error` event / Responses `response.failed`
-- Transport errors never injected as model text
-- Content after `finish_reason` dropped and counted
-
-### 6.4 Heartbeats
-- `: heartbeat` comments during upstream idle gaps
-- Sentinel-task pattern for idle detection (no `asyncio.wait_for`)
-- Injected only at clean line boundary
-- Real upstream errors terminate visibly
-
-### 6.5 Terminators & Cleanup
-- `data: [DONE]` emitted at most once
-- No yields after `GeneratorExit`/`CancelledError`
-- Upstream generators closed deterministically (`aclose()`)
-
----
-
-## 7. Key Pool Contract
-
-### Selection Algorithm: Least-Effective-Load + Round-Robin Tie-Break
-```go
-// 1. Filter available keys (not blocked, not cooling, not over soft cap)
-// 2. Select key with minimum in-flight count
-// 3. Round-robin among equal-minimum candidates
-```
-
-### Key States
-| State | Transitions |
-|-------|-------------|
-| `Available` | → `InFlight` on acquire |
-| `InFlight` | → `Available` on success; → `Cooldown` on retriable error |
-| `Cooldown` | → `Available` after cooldown expires |
-| `HardBlocked` | Terminal (manual intervention) |
-
-### RPM Enforcement
-- Sliding 1-minute window per key
-- `HardLimitRPM` enforced per credential
-- Soft limit (`SoftLimitRPM`) used for load shedding
-
-### Cooldown Policy (Per `common/cooldown.go`)
-```go
-Retriable: 401,402,403,408,409,429,500,501,502,503,504
-Non-Retriable: 400,404,405,413,415,422
-Model-Capacity (NO COOLDOWN): model_capacity, capacity_exceeded, model_overloaded, quota_exceeded, rate_limit_exceeded, too_many_requests
+wrappers-go/
+├── cmd/
+│   ├── wrappers/main.go      # Main gateway entry point
+│   └── dashboard/main.go     # Dashboard entry point
+├── internal/
+│   ├── config/               # Configuration management + hot reload
+│   ├── gateway/              # HTTP gateway + routing + translation
+│   ├── keypool/              # API key pool management
+│   ├── storage/              # Response store (previous_response_id)
+│   ├── telemetry/            # Prometheus metrics + persistence
+│   ├── common/               # Shared utilities (auth, body_guard, retry, cooldown)
+│   ├── discovery/            # Protocol/model discovery + persistence
+│   ├── registry/             # Model registry + outcome tracking
+│   ├── compatibility/        # Protocol translation layer
+│   ├── streaming/            # SSE parsing + native stream processing
+│   └── providers/            # Provider implementations
+│       ├── nvidia/
+│       ├── openrouter/
+│       ├── nous/
+│       ├── coarena/
+│       ├── blackbox/
+│       ├── opencode/
+│       └── frozen/
+├── deploy/
+│   └── systemd/              # Systemd unit files
+├── docs/
+│   └── providers/            # Per-provider documentation
+├── tests/                    # Integration + audit tests
+└── go.mod / go.sum           # Go module definition
 ```
 
 ---
 
-## 8. Response Store Contract (previous_response_id)
+## 2. Required API Surfaces (§2.1)
 
-### Bounds (Per §6.3)
-| Limit | Default | Config |
-|-------|---------|--------|
-| Max Entries | 200 | `RESPONSES_STORE_MAX_ENTRIES` |
-| Max Bytes | 32MB | `RESPONSES_STORE_MAX_BYTES` |
-| TTL | 1 hour | `RESPONSES_STORE_TTL_SEC` |
+All surfaces MUST be implemented and tested:
 
-### Tenant Isolation
-- All entries scoped by `tenant` (derived from auth principal)
-- Cross-tenant access impossible
-
-### Operations
-- `Store(tenant, provider, model, responseID, response)` — async off hot path
-- `Get(tenant, responseID)` → response or nil
-- `Delete(tenant, responseID)` — cleanup
-- Hourly cleanup of expired entries
-
----
-
-## 9. Hot Reload Contract (Per §9.3)
-
-### Trigger Mechanisms
-1. **fsnotify** — Write, Create, Remove, Rename (atomic rename support)
-2. **Watchdog** — 30s no events → stat-based polling check
-3. **Fallback** — 5s interval polling if fsnotify fails
-
-### Debounce & Bound
-- 2s debounce on file events
-- **Measured reload bound ≤ 5s** (config load + validation + gateway apply)
-- Service event loop processes (not watcher thread)
-
-### Corrupt File Handling
-- Validation failure → restore last known good config
-- Visible warning log: "Restoring last known good configuration"
-
-### Restart-Only Fields (Require Full Restart)
-- `HOST`, `PORT`, `DATA_DIR`, `LOG_LEVEL`
-- Provider `BASE_URL` changes invalidate discovery cache
+| Surface | Endpoint | Methods | Auth | Rate Limit |
+|---------|----------|---------|------|------------|
+| Chat Completions | `/v1/chat/completions` | POST | Required | Yes |
+| Responses API | `/v1/responses` | POST | Required | Yes |
+| Responses Get | `/v1/responses/:id` | GET | Required | Yes |
+| Responses Delete | `/v1/responses/:id` | DELETE | Required | Yes |
+| Responses Cancel | `/v1/responses/:id/cancel` | POST | Required | Yes |
+| Messages | `/v1/messages` | POST | Required | Yes |
+| Token Counting | `/v1/messages/count_tokens` | POST | Required | Yes |
+| Models | `/v1/models` | GET | Optional | Yes |
+| Capabilities | `/v1/capabilities` | GET | Optional | Yes |
+| Health | `/health` | GET | None | Yes |
+| Ready | `/ready` | GET | None | Yes |
+| Metrics | `/metrics` | GET | Required | Yes |
+| Prometheus | `/metrics/prom` | GET | Required | Yes |
+| Model Status | `/metrics/model-status` | GET | Required | Yes |
+| Embeddings | `/v1/embeddings` | POST | Required | Yes |
+| API Tags (Ollama) | `/api/tags` | GET | Optional | Yes |
+| Images Generations | `/v1/images/generations` | POST | Required | Yes |
+| Images Edits | `/v1/images/edits` | POST | Required | Yes |
+| Images Variations | `/v1/images/variations` | POST | Required | Yes |
+| Rerank | `/v1/rerank` | POST | Required | Yes |
+| Ranking | `/v1/ranking` | POST | Required | Yes |
+| Engines | `/v1/engines` | GET | Required | Yes |
+| Events | `/events` | GET | Required | Yes |
 
 ---
 
-## 10. Metrics Contract (Per §10)
+## 3. Behavioral Invariants (§2.2) - NON-NEGOTIABLE
 
-### Persisted Counters (Survive Restart)
-- `gateway_requests_total` — by provider, surface, method, status
-- `gateway_errors_total` — by provider, surface, type
-- `gateway_model_outcomes_total` — by provider, model, credential_hash, outcome
-- `gateway_streaming_bytes_total` — by provider, path
-
-### Gauges (Point-in-Time)
-- `gateway_inflight_streams` — by provider
-- `gateway_key_pool_size` — by provider, status
-
-### Histograms
-- `gateway_request_duration_seconds` — by provider, surface
-- `gateway_streaming_duration_seconds` — by provider, path
-
-### Persistence
-- Interval: `METRICS_PERSIST_SEC` (default 60s)
-- Atomic write: temp file + rename
-- Startup: load snapshot → continue counters from persisted values
-
----
-
-## 11. Compatibility Layer (Per §9.2)
-
-| Layer | Value | Behavior |
-|-------|-------|----------|
-| OpenAI | 1 | Native OpenAI Chat/Responses |
-| Anthropic | 2 | Native Anthropic Messages |
-| Auto | 3 | Auto-detect from client headers |
-
-### Translation Matrix
-| From \ To | Chat | Responses | Messages |
-|-----------|------|-----------|----------|
-| **Chat** | Native | chat_to_responses | chat_to_messages |
-| **Responses** | responses_to_chat | Native | responses_to_messages |
-| **Messages** | messages_to_chat | messages_to_responses | Native |
-
-### Probe & Cache
-- Per-credential capability probing
-- `COMPATIBILITY_PROBE_TTL_SEC` (default 300s) cache TTL
-- Plan cache keyed by provider, clientProtocol, model, credentialHash
-- Config change → targeted invalidation
+1. **Single failed credential ≠ whole wrapper failure** - All-key retry before client error
+2. **All-key retry before client error** - Try every available key
+3. **Per-key cooldown from shared helper** - Use `common.ShouldCooldownKey()`
+4. **Exactly-once in-flight accounting** - Atomic increment/decrement
+5. **Terminally complete translated streams** - Every stream emits [DONE] or error
+6. **No unstructured tool leakage** - Tools must be typed, no raw JSON
+7. **Conversation continuity** - previous_response_id works across requests
+8. **Transparent model choice** - Client specifies model, gateway routes
+9. **SDK-shaped errors** - OpenAI/Anthropic format preserved
+10. **Provider specifics behind adapter** - Internal details not leaked
+11. **Fail closed authentication** - No token = 401, empty token = 401
+12. **Byte-safe token comparison** - `hmac.Equal` / `subtle.ConstantTimeCompare`
+13. **Public paths exact-matched** - No prefix matching, exact paths only
+14. **POST surfaces authenticated + rate-limited** - All mutating endpoints
+15. **Privileged APIs separate token** - Admin, OpenRouter management
+16. **OPTIONS preflight no auth** - CORS preflight always allowed
+17. **Least-effective-load selection** - Min in-flight + round-robin
+18. **429 exhaustion not 503** - Key exhaustion returns 429
+19. **Load shedding off by default** - Opt-in via LOAD_SHEDDING_ENABLED
+20. **Graceful shutdown drain in-flight** - WaitForDrain with timeout
 
 ---
 
-## 12. Error Envelope Shapes
+## 4. Streaming Contract (§3)
 
-### OpenAI Surfaces (Chat, Responses, Embeddings, Images, Models)
+### 22 Streaming Modes × 3 Surfaces = 66 Test Cases
+
+| Mode | Description |
+|------|-------------|
+| normal | Standard SSE frames |
+| nospace | No space after `data:` |
+| keepalive | Heartbeat comments |
+| crlf | CRLF line endings |
+| tools | Tool calls in stream |
+| reasoning | Reasoning/thinking content |
+| reasoning_only | Only reasoning, no text |
+| nofinish | Missing [DONE] |
+| noterminator | Missing final newline |
+| midstream_error | Error after data starts |
+| usage_after | Usage after [DONE] |
+| empty | Empty stream |
+| unicode | Unicode content |
+| slow | Slow upstream (backpressure) |
+| bigchunk | Large SSE frames |
+| bytesplit | Frame split mid-JSON |
+| comments | Comment lines in stream |
+| dupfinish | Duplicate [DONE] |
+| nullcontent | Null content in delta |
+| emptychoices | Empty choices array |
+| toolnoid | Tool call missing ID |
+| longtool | Large tool call arguments |
+
+### Required Behaviors:
+- **Heartbeat**: Every 15s at frame boundary (`: heartbeat\n\n`)
+- **Backpressure**: 10MB max buffer, pause read when full
+- **Disconnect handling**: Cancel upstream on client disconnect
+- **Terminal completion**: ALWAYS emit `[DONE]\n\n` or error event
+- **Frame boundary**: Heartbeat only at clean frame boundary
+
+---
+
+## 5. Input Handling (§4)
+
+### R-01: Body Guard
+- **Max size**: 10MB default (MAX_REQUEST_BYTES)
+- **Content-Type**: Must be `application/json`
+- **JSON validation**: Must be OBJECT (not array, string, number, null)
+- **Unknown fields**: Preserved (json.RawMessage)
+- **Null values**: Preserved in JSON
+
+### Error Responses (Shaped 4xx):
 ```json
 {
   "error": {
-    "type": "upstream_error|rate_limit_exceeded|invalid_request|...",
-    "message": "Human-readable description"
+    "type": "invalid_json|body_too_large|invalid_content_type",
+    "message": "descriptive message"
   }
 }
 ```
 
-### Anthropic Surfaces (Messages, Count Tokens)
-```json
-{
-  "type": "error",
-  "error": {
-    "type": "api_error|rate_limit_error|invalid_request_error|...",
-    "message": "Human-readable description"
-  }
-}
+---
+
+## 6. Authentication & Rate Limiting
+
+### Authentication (fail-closed):
+- **Bearer token**: `Authorization: Bearer <token>`
+- **API Key**: `x-api-key: <key>`
+- **Comparison**: `subtle.ConstantTimeCompare` (byte-safe)
+- **Public paths**: Exact match only (health, ready, version, metrics, dashboard, api/tags)
+
+### Rate Limiting:
+- **Algorithm**: Token bucket with cooldown
+- **Scope**: Per-client-IP
+- **Default**: 600 RPM, 65s cooldown
+- **Headers**: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`
+
+### Privileged Access:
+- **Admin**: `ADMIN_TOKEN` → `/admin/*`
+- **OpenRouter Management**: `OPENROUTER_MANAGEMENT_TOKEN` → `/openrouter/keys/*`
+
+---
+
+## 7. Key Management (§7)
+
+### Key Pool:
+- **Selection**: Least-effective-load + round-robin tie-break
+- **RPM Window**: Sliding 1-minute per key
+- **Cooldown**: Shared policy via `common.ShouldCooldownKey()`
+- **States**: Available → InFlight → (Cooldown|HardBlocked)
+- **Hot Swap**: Preserve in-flight, deduplicate by hash
+
+### Cooldown Policy (shared helper):
+```go
+// Retriable: 401,402,403,408,409,429,500,501,502,503,504
+// NOT retriable (no cooldown): model_capacity, quota_exceeded
+func ShouldCooldownKey(err error) bool
 ```
 
-### Status Code Preservation
-Upstream status codes mapped faithfully:
-- 400→400, 401→401, 403→403, 404→404, 408→408, 429→429
-- 500→502, 502→502, 503→503, 504→504
-- Model capacity → 503
+---
+
+## 8. Discovery & Routing
+
+### Protocol Discovery:
+- **Interval**: 1hr default (PROTOCOL_DISCOVERY_INTERVAL_SEC)
+- **Persistence**: SQLite + file backup (atomic publish)
+- **Cache**: PlanCache with TTL (300s default)
+
+### Routing Priority:
+1. **Native** (same protocol) if supported
+2. **Special fallback**: Responses/Messages → Chat ONLY for definitive 404/405/501
+3. **Translation** to another supported protocol
+
+### Compatibility Layers:
+- `COMPATIBILITY_LAYER=1`: OpenAI (default)
+- `COMPATIBILITY_LAYER=2`: Anthropic
+- `COMPATIBILITY_LAYER=3`: Auto-detect
 
 ---
 
-## 13. Testing Requirements
+## 9. Configuration & Hot Reload
 
-### Unit Tests (Per Package)
-- `config` — Load, validate, hot reload, corrupt file, env precedence
-- `keypool` — Acquire/release, cooldown, RPM, selector, hot swap
-- `storage` — CRUD, bounds, TTL, tenant isolation, concurrency
-- `compatibility` — All translation pairs, streaming state machines
-- `discovery` — Plan compilation, evidence persistence, cache invalidation
+### Hot Reload Contract:
+- **Trigger**: fsnotify (Write, Create, Remove, Rename)
+- **Debounce**: 2 seconds
+- **Watchdog**: 30s → polling fallback (5s interval)
+- **Bound**: ≤5 seconds from signal to applied
+- **Corrupt file**: Fallback to last known good + visible status
+- **Service loop**: Reloads processed on event loop (not watcher thread)
 
-### Integration Tests
-- Active production acceptance (live upstream smoke)
-- Hot-swap acceptance (config reload under load)
-- Parity tests (Python vs Go behavior match)
-
-### Simulation Target
-- **1,000,000+ combinations** across providers, protocols, auth, stream modes, key counts, error types, config states
+### Config Precedence:
+1. OS environment variables (boot only)
+2. `.env` file
+3. `WRAPPER_ENV_FILE` explicit path
 
 ---
 
-## 14. Deployment Checklist
+## 10. Observability (§10) - CRITICAL
 
-- [ ] `BEARER_TOKEN` configured (or `REQUIRE_AUTH=false`)
-- [ ] `API_KEYS` configured for x-api-key clients
-- [ ] Provider `API_KEY`/`API_KEY_N` populated for enabled providers
-- [ ] `DATA_DIR` writable, SQLite compatible
-- [ ] `METRICS_ENABLED=true` with persistent volume for `metrics.prom.json`
-- [ ] `ADMIN_TOKEN` set if admin endpoints needed
-- [ ] `OPENROUTER_MANAGEMENT_TOKEN` set if key management needed
-- [ ] Health/readiness endpoints accessible to orchestrator
-- [ ] Rate limits (`RATE_LIMIT_RPM`, provider `*_RPM`) tuned for traffic
-- [ ] Log level appropriate for environment
+### Metrics (Prometheus + Persisted):
 
----
+| Metric | Type | Labels | Persisted |
+|--------|------|--------|-----------|
+| `gateway_requests_total` | Counter | provider, surface, method, status | ✅ |
+| `gateway_request_duration_seconds` | Histogram | provider, surface | ❌ |
+| `gateway_inflight_streams` | Gauge | provider | ❌ |
+| `gateway_key_pool_size` | Gauge | provider, status | ❌ |
+| `gateway_errors_total` | Counter | provider, surface, type | ✅ |
+| `gateway_model_outcomes_total` | Counter | provider, model, credential_hash, outcome | ✅ |
+| `gateway_streaming_bytes_total` | Counter | provider, path | ✅ |
+| `gateway_streaming_duration_seconds` | Histogram | provider, path | ❌ |
 
-## 15. Patch / Fix / Upgrade Guidelines
+### Error Counter Requirements:
+- **MUST increment for ALL error paths** (streaming + non-streaming)
+- **Surface label** required for correlation
+- **Type label**: `upstream_error`, `api_error`, `upstream_stream_error`, `upstream_read_error`
 
-### For Contributors
-1. **Read this CONTRACT.md first** — All changes must satisfy these requirements
-2. **Run full test suite:** `go test ./... -count=1`
-3. **Verify auth compliance:** Any middleware change must pass dual-credential test
-4. **Check streaming:** SSE parsing/emission must follow §3 exactly
-5. **Update docs:** README.md and this CONTRACT.md for behavioral changes
+### Persistence:
+- **Interval**: 60s default (METRICS_PERSIST_SEC)
+- **Format**: JSON with atomic write (temp + rename)
+- **Recovery**: LoadSnapshot on startup for counter continuity
 
-### Versioning
-- Contract version in header
-- Breaking changes require contract version bump
-- Python wrapper fleet parity maintained via `/root/wrapper/WRAPPER_CONTRACT.md`
-
-### Common Pitfalls to Avoid
-| Pitfall | Contract Reference |
-|---------|-------------------|
-| Prefix-matching public paths | §5.5 — Use exact match only |
-| Forgetting to re-read token per request | §5.2 — Use `config.Snapshot()` |
-| String comparison without encoding | §5.3 — `ConstantTimeCompare` encodes to bytes |
-| Cooling key on model capacity error | §2.2.3 — `common/cooldown.go` excludes capacity |
-| Synthesizing `[DONE]` unconditionally | §3.5 — Emit at most once |
-| Not closing upstream generators | §3.5 — Deterministic `aclose()` |
-| Mixing error envelope shapes | §12 — Per-surface format |
+### Logging:
+- **Structured**: Zap JSON
+- **Trace IDs**: X-Request-ID propagated
+- **No secrets**: Keys hashed (HMAC-SHA256)
 
 ---
 
-## 16. Reference Implementations
+## 11. Testing Gates
 
-| Component | Go File | Python Reference |
-|-----------|---------|------------------|
-| Auth | `internal/common/auth.go` | `common/auth.py` |
-| Key Pool | `internal/keypool/pool.go` | `common/key_pool.py` |
-| Response Store | `internal/storage/responsestore.go` | `common/response_store.py` |
-| Metrics | `internal/telemetry/telemetry.go` | `common/metrics.py` |
-| Body Guard | `internal/common/body_guard.go` | `common/body_guard.py` |
-| Retry/Cooldown | `internal/common/retry.go`, `cooldown.go` | `common/translations.py` |
-| Streaming | `internal/streaming/*.go` | `common/sse.py` |
-| Translation | `internal/compatibility/translator.go` | `src/translator.py` |
+| Gate | Requirement |
+|------|-------------|
+| 1 | Unit + Parity + Regression |
+| 2 | Live Agent-Traffic E2E (528 combos) |
+| 3 | SDK Compatibility |
+| 4 | COMPATIBILITY_LAYER E2E |
+| 5 | Full Matrix Audit (240 checks) |
+| 6 | Soak Load Test |
+| 7 | Active Production Acceptance |
+| CI Guard | Parity CI: R04, R08 |
+| Simulation | Pass rate ≥ 98% |
 
 ---
 
-**End of Contract**
+## Provider-Specific Notes
+
+### NVIDIA
+- Native: chat, responses, messages, embeddings, rerank, images, ranking, engines, events
+- Base URLs: LLM (integrate.api.nvidia.com), GenAI (ai.api.nvidia.com), NVCF (api.nvcf.nvidia.com)
+- Model-specific routing (rerank, ranking, native contracts)
+- Streaming: Native passthrough with heartbeat injection
+
+### OpenRouter
+- Native: chat, responses, messages, embeddings, images
+- Catalog: `/catalog/*`, Key Management: `/openrouter/keys/*`
+- MCP: `/mcp/*`
+- Free model filtering: `:free` / `-free` suffix
+- Model qualification for Responses API
+
+### Nous
+- Native: chat, responses, messages (Ollama-compatible)
+- Native model discovery via `/models`
+- Dynamic aliases: sonnet/opus/haiku → rooted model
+
+### Coarena
+- Native: chat, responses, messages
+- Concurrency limit: 2
+- Stream heartbeat: 5s interval
+
+---
+
+## Operational Runbook
+
+### Startup:
+```bash
+# Validate config
+./wrappers-go -config .env -dry-run
+
+# Run
+./wrappers-go -config .env
+```
+
+### Health Checks:
+```bash
+curl http://localhost:9900/health   # Key availability
+curl http://localhost:9900/ready    # At least one key available
+curl http://localhost:9900/metrics/prom  # Prometheus metrics
+```
+
+### Hot Reload:
+```bash
+# Edit .env file → auto-reload within 5s
+# Or trigger manually:
+curl -X POST -H "Authorization: Bearer <admin>" http://localhost:9900/admin/config/reload
+```
+
+### Graceful Shutdown:
+```bash
+# SIGTERM → drain in-flight (SHUTDOWN_DRAIN_SEC default 30s)
+# SIGKILL → force after drain timeout
+```
+
+---
+
+## For Agent Patching/Fixing/Upgrading
+
+### Before Making Changes:
+1. Run full test suite: `go test ./...`
+2. Run matrix audit: `go test -run TestFullMatrixAudit ./tests/`
+3. Verify error counter increments: Check `gateway_errors_total` in metrics
+
+### After Changes:
+1. All existing tests must pass
+2. Matrix audit must remain 100%
+3. No new syntax errors
+4. Error counter verified for both streaming and non-streaming paths
+
+### Common Pitfalls to Avoid:
+- ❌ Empty case statements in switch (use `fallthrough`)
+- ❌ Missing function closing braces
+- ❌ Forgetting surface parameter in `handleProviderError`
+- ❌ Using `strings.Contains` for public path matching (use exact match)
+- ❌ Skipping `RecordError` in new error paths
+- ❌ Credential leakage in logs (always use `config.HashKey()`)
+- ❌ Non-constant-time token comparison
+
+---
+
+## Version & Compatibility
+
+- **Go Version**: 1.21+
+- **API Version**: v1 (stable)
+- **Contract Version**: 1.0
+- **Breaking Changes**: Require major version bump
+
+---
+
+*This contract is the single source of truth. All agents MUST comply.*
