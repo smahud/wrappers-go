@@ -2746,8 +2746,10 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 	switch clientProtocol {
 	case "responses", "messages":
 		// No explicit priority - will use fallback to all available providers
+		fallthrough
 	case "chat":
 		// No explicit priority - will use fallback to all available providers
+		fallthrough
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":
@@ -2782,6 +2784,7 @@ func (g *Gateway) resolveRouteForRequest(ctx context.Context, clientProtocol, mo
 				return name, modelID, plan, nil
 			}
 		}
+	}
 
 	// Default to first available provider with keys
 	for name, kp := range g.keyPools {
@@ -2804,8 +2807,10 @@ func (g *Gateway) selectDefaultProviderForSurface(surface string) string {
 	switch surface {
 	case "responses", "messages":
 		// No explicit priority - will use fallback to all available providers
+		fallthrough
 	case "chat":
 		// No explicit priority - will use fallback to all available providers
+		fallthrough
 	case "embeddings":
 		priority = []string{"nvidia", "openrouter"}
 	case "images":

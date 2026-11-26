@@ -85,14 +85,15 @@ func NewResponseStore(dataDir string, logger *zap.Logger, maxEntries int, maxByt
 func (rs *ResponseStore) initSchema() error {
 	schema := `
 	CREATE TABLE IF NOT EXISTS responses (
-		id TEXT PRIMARY KEY,
+		id TEXT NOT NULL,
 		tenant TEXT NOT NULL,
 		provider TEXT NOT NULL,
 		model TEXT NOT NULL,
 		response TEXT NOT NULL,
 		created_at INTEGER NOT NULL,
 		expires_at INTEGER NOT NULL,
-		size_bytes INTEGER NOT NULL
+		size_bytes INTEGER NOT NULL,
+		PRIMARY KEY (id, tenant)
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_responses_tenant ON responses(tenant);
@@ -146,7 +147,7 @@ func (rs *ResponseStore) Store(ctx context.Context, tenant, provider, model, res
 	query := `
 	INSERT INTO responses (id, tenant, provider, model, response, created_at, expires_at, size_bytes)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	ON CONFLICT(id) DO UPDATE SET
+	ON CONFLICT(id, tenant) DO UPDATE SET
 		response = excluded.response,
 		expires_at = excluded.expires_at,
 		size_bytes = excluded.size_bytes
