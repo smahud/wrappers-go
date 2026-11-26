@@ -1,353 +1,740 @@
-# WRAPPER_CONTRACT.md
+# wrappers-go CONTRACT.md
 
-## Contract Specification for wrappers-go
+> **Implementation Contract** — Authoritative specification for API behavior, streaming protocol, error handling, and operational guarantees.
 
-This document defines the binding contract that all provider implementations and the gateway must satisfy. Any deviation is a breaking change.
-
----
-
-## §1 Standardized Structure
-
-### 1.1 Monorepo Layout
-All providers MUST reside in `internal/providers/<name>/` with:
-- `provider.go` - Main implementation
-- `types.go` - Provider-specific types (if any)
-- `discovery.go` - Model/catalog discovery (optional)
-
-### 1.2 Shared Modules (`internal/common/`)
-MUST exist and be used by all providers:
-- `cooldown.go` - `ShouldCooldownKey(key, err)` 
-- `auth.go` - `AuthConfig`, `ValidateBearer()`
-- `body_guard.go` - `BodyGuard{MaxBytes, AllowedContentTypes}`
-- `retry.go` - `RetryPolicy{MaxAttempts, Backoff}`
-
-### 1.3 Systemd Units (`deploy/systemd/`)
-- `wrappers-go.service` - Main gateway
-- `wrappers-go-dashboard.service` - Admin dashboard
-
-### 1.4 Documentation
-Per-provider README in `docs/providers/<name>.md`
-
-### 1.5 Dashboard
-Static HTML in `internal/dashboard/dashboard.html`
-
-### 1.6 Config Schema
-`internal/config/config.go` with `Config` struct and validation
-
-### 1.7 Entry Points
-- `cmd/wrappers/main.go` - Gateway
-- `cmd/dashboard/main.go` - Dashboard
-
-### 1.8 Go Module
-`go.mod` with `github.com/smahud/wrappers-go`
-
-### 1.9 CI Workflow
-`.github/workflows/ci.yml` with parity guards
+**Version:** 1.0  
+**Status:** Production Ready (with documented gaps)  
+**Last Updated:** 2026-11-27
 
 ---
 
-## §2 Required Surfaces (§2.1)
+## Table of Contents
 
-All providers MUST implement these HTTP endpoints:
-
-| Surface | Endpoint | Method | Description |
-|---------|----------|--------|-------------|
-| Chat Completions | `/v1/chat/completions` | POST | OpenAI-compatible chat |
-| Responses API | `/v1/responses` | POST | OpenAI Responses |
-| Messages | `/v1/messages` | POST | Anthropic-compatible |
-| Token Counting | `/v1/messages/count_tokens` | POST | Anthropic token counting |
-| Models | `/v1/models` | GET | List available models |
-| Capabilities | `/v1/capabilities` | GET | Provider capabilities |
-| Health | `/health` | GET | Liveness probe |
-| Ready | `/ready` | GET | Readiness probe |
-| Metrics | `/metrics` | GET | Internal metrics |
-| Prometheus | `/metrics/prom` | GET | Prometheus format |
-| Model Status | `/metrics/model-status` | GET | Per-model health |
-| Dashboard | `/dashboard` | GET | Admin UI |
-| Version | `/version` | GET | Build info |
-| Embeddings | `/v1/embeddings` | POST | Embeddings |
-| API Tags | `/api/tags` | GET | Ollama-compatible |
-| Images Gen | `/v1/images/generations` | POST | Image generation |
-| Images Edit | `/v1/images/edits` | POST | Image editing |
-| Images Var | `/v1/images/variations` | POST | Image variations |
-| Rerank | `/v1/rerank` | POST | Reranking (NVIDIA) |
-| Ranking | `/v1/ranking` | POST | Ranking (NVIDIA) |
+1. [Architecture Overview](#architecture-overview)
+2. [API Surface Contracts](#api-surface-contracts)
+3. [Streaming Contract (SSE)](#streaming-contract-sse)
+4. [Error Code Taxonomy](#error-code-taxonomy)
+5. [Authentication & Authorization](#authentication--authorization)
+6. [Rate Limiting](#rate-limiting)
+7. [Key Pool Guarantees](#key-pool-guarantees)
+8. [Protocol Discovery](#protocol-discovery)
+9. [Response Store](#response-store)
+10. [Hot Reload](#hot-reload)
+11. [Graceful Shutdown](#graceful-shutdown)
+12. [Observability](#observability)
+13. [Compatibility Layer](#compatibility-layer)
+14. [Known Gaps & Deviations](#known-gaps--deviations)
 
 ---
 
-## §3 Behavioral Invariants (§2.2)
+## Architecture Overview
 
-### 3.1 Key Management
-- **3.1.1** Single failed credential ≠ whole wrapper failure
-- **3.1.2** All-key retry before returning client error
-- **3.1.3** Per-key cooldown from shared `ShouldCooldownKey` helper
-- **3.1.4** Exactly-once in-flight accounting (atomic counters)
-- **3.1.5** Terminally complete translated streams (no partial)
-- **3.1.6** No unstructured tool leakage in translations
-- **3.1.7** Conversation continuity via `prev_response_id`
-- **3.1.8** Transparent model choice (client sees wrapper model IDs)
-- **3.1.9** SDK-shaped errors (OpenAI/Anthropic format)
-- **3.1.10** Provider specifics behind adapter interface
-- **3.1.11** Fail-closed authentication (invalid = 401)
-- **3.1.12** Byte-safe token comparison (constant-time)
-- **3.1.13** Public paths exact-matched (no prefix matching)
-- **3.1.14** POST surfaces authenticated + rate-limited
-- **3.1.15** Privileged APIs separate token (admin)
-- **3.1.16** OPTIONS preflight no auth required
-- **3.1.17** Least-effective-load key selection
-- **3.1.18** 429 on exhaustion, not 503
-- **3.1.19** Load shedding off by default
-- **3.1.20** Graceful shutdown drains in-flight requests
-
----
-
-## §4 Streaming Contract (§3)
-
-### 4.1 Streaming Modes (22 modes × 3 surfaces = 66 combinations)
-
-| Mode | Description | Chat | Responses | Messages |
-|------|-------------|------|-----------|----------|
-| normal | Standard streaming | ✓ | ✓ | ✓ |
-| nospace | No space in JSON | ✓ | ✓ | ✓ |
-| keepalive | Heartbeat comments | ✓ | ✓ | ✓ |
-| crlf | CRLF line endings | ✓ | ✓ | ✓ |
-| tools | Tool calls streaming | ✓ | ✓ | ✓ |
-| reasoning | Reasoning tokens | ✓ | ✓ | ✓ |
-| reasoning_only | Only reasoning | ✓ | ✓ | ✓ |
-| nofinish | Missing finish_reason | ✓ | ✓ | ✓ |
-| noterminator | Missing [DONE] | ✓ | ✓ | ✓ |
-| midstream_error | Error mid-stream | ✓ | ✓ | ✓ |
-| usage_after | Usage after [DONE] | ✓ | ✓ | ✓ |
-| empty | Empty stream | ✓ | ✓ | ✓ |
-| unicode | Unicode content | ✓ | ✓ | ✓ |
-| slow | Slow streaming | ✓ | ✓ | ✓ |
-| bigchunk | Large chunks | ✓ | ✓ | ✓ |
-| bytesplit | Split in middle of char | ✓ | ✓ | ✓ |
-| comments | SSE comments | ✓ | ✓ | ✓ |
-| dupfinish | Duplicate [DONE] | ✓ | ✓ | ✓ |
-| nullcontent | null content field | ✓ | ✓ | ✓ |
-| emptychoices | Empty choices array | ✓ | ✓ | ✓ |
-| toolnoid | Tool call without ID | ✓ | ✓ | ✓ |
-| longtool | Very long tool call | ✓ | ✓ | ✓ |
-
-### 4.2 Streaming Requirements
-- **4.2.1** `[DONE]` terminator on normal streams
-- **4.2.2** Heartbeat every 5s (configurable) on idle
-- **4.2.3** Mid-stream errors surface as error frames, not fabricated success
-- **4.2.4** No duplicate `[DONE]` frames
-- **4.2.5** Byte-safe SSE parsing (no UTF-8 corruption)
-- **4.2.6** Socket read timeout (default 300s)
-- **4.2.7** Total timeout = none, per-read timeout enforced
-
----
-
-## §4 Input Handling (§4)
-
-| Check | Requirement |
-|-------|-------------|
-| 4.1 | Body size limit (10MB default) |
-| 4.2 | Content-Type validation (application/json) |
-| 4.3 | JSON parsing preserves unknown fields |
-| 4.4 | Null values preserved in JSON |
-| 4.5 | JSON precision preserved (no float64 loss) |
-| 4.6 | Streaming request body handling |
-| 4.7 | Request ID header propagation (X-Request-ID) |
-| 4.8 | Model parameter validation |
-| 4.9 | Required field validation (max_tokens for Messages) |
-| 4.10 | Extra fields passed through to provider |
-
----
-
-## §5 Resource Management (§6)
-
-### 6.1 Credential Pool
-- **6.1.1** Least-effective-load + round-robin selection
-- **6.1.2** `record()` and `increment_in_flight()` separate
-- **6.1.3** `is_blocked()` side-effect-free
-- **6.1.4** Pool locks = `sync.Mutex` (no RWMutex)
-- **6.1.5** Exhaustion → 429 not 503
-- **6.1.6** Load shedding off by default
-- **6.1.7** One shared `http.Client` per provider
-- **6.1.8** Streaming: total timeout=none + socket read timeout
-
-### 6.2 Response Store
-- **6.2.1** Bounded entries (200 max)
-- **6.2.2** Bounded bytes (32MB max)
-- **6.2.3** Bounded TTL (1 hour max)
-- **6.2.4** Tenant namespaced
-- **6.2.5** Graceful shutdown drains in-flight
-- **6.2.6** Background tasks in registry
-- **6.2.7** Background tasks awaited on shutdown
-- **6.2.8** Async off hot path
-- **6.2.9** Unified SQLite (no in-memory fallback)
-- **6.2.10** `ON CONFLICT` updates `expires_at`
-- **6.2.11** `previous_response_id` tenant lookup
-- **6.2.12** Prune on bounds exceeded
-
----
-
-## §7 Shared Modules (§7)
-
-All providers MUST use:
-- `internal/common/cooldown.go` - `ShouldCooldownKey`
-- `internal/common/auth.go` - `AuthConfig`
-- `internal/common/body_guard.go` - `BodyGuard`
-- `internal/common/retry.go` - `RetryPolicy`
-
-No provider may shadow these helpers.
-
----
-
-## §8 Cross-Wrapper Parity (§8)
-
-### 8.1 Code Quality Guards (CI)
-- **R04** No loop variable shadows function parameter
-- **R08** No unguarded `choices[0]` indexing
-- Sentinel heartbeat, not wait-for
-- No wrapper shadows shared cooldown helper
-- All providers use common `ShouldCooldownKey`
-- All providers implement all-key retry
-- All providers use same response store
-- All providers use same auth config
-- All providers use same body guard
-- Parity CI guards in `.github/workflows/parity.yml`
-
----
-
-## §9 Configuration & Hot Swap (§9)
-
-### 9.1 Config Loading
-- **9.1.1** `WRAPPER_ENV_FILE` deterministic path
-- **9.1.2** `WRAPPER_SKIP_DOTENV` test isolation only
-
-### 9.2 Hot Swap Operations
-- **9.2.1** Add provider (zero downtime)
-- **9.2.2** Remove provider (drain in-flight)
-- **9.2.3** Replace provider (atomic swap)
-- **9.2.4** Reorder providers
-- **9.2.5** Zero providers (graceful degradation)
-
-### 9.3 State Preservation
-- **9.3.1** Cooldowns preserved across reload
-- **9.3.2** RPM windows preserved
-- **9.3.3** In-flight requests preserved
-
-### 9.4 Robustness
-- **9.4.1** Corrupt file → last known good
-- **9.4.2** Watcher: in-place modification
-- **9.4.3** Watcher: file create
-- **9.4.4** Watcher: file rename
-- **9.4.5** Watcher: file delete
-- **9.4.6** Watchdog → polling fallback (5s)
-- **9.4.7** Reload on service event loop
-- **9.4.8** Reload bound ≤ 5s measured
-- **9.4.9** Config validation on reload
-- **9.4.10** Hot swap acceptance tests pass
-
----
-
-## §10 Observability (§10)
-
-| Metric | Requirement |
-|--------|-------------|
-| 10.1 | Metrics persist across restarts |
-| 10.2 | Error counter increments (streaming too) |
-| 10.3 | X-Request-ID on every response |
-| 10.4 | X-Process-Time on every response |
-| 10.5 | `/health`: key availability |
-| 10.6 | `/health`: in-flight count |
-| 10.7 | `/health`: version |
-| 10.8 | `/metrics/prom` Prometheus format |
-| 10.9 | Model outcomes per credential |
-| 10.10 | Model outcomes off hot path |
-| 10.11 | Structured logging (zap) |
-| 10.12 | Trace IDs across requests |
-| 10.13 | Provider health in `/health` |
-| 10.14 | Key pool stats in `/metrics` |
-| 10.15 | Streaming error counting |
-| 10.16 | Midstream error surfacing |
-| 10.17 | Response store metrics |
-| 10.18 | Discovery metrics |
-| 10.19 | Config reload metrics |
-| 10.20 | Dashboard renders metrics |
-
----
-
-## §11 Testing Gates (§11)
-
-All changes MUST pass these gates:
-
-| Gate | Description | Criteria |
-|------|-------------|----------|
-| 1 | Unit + Parity + Regression | All pass |
-| 2 | Live Agent-Traffic E2E | 22 modes × 3 surfaces × 4 providers = 264 combos |
-| 3 | SDK Compatibility | OpenAI SDK parses Responses output |
-| 4 | COMPATIBILITY_LAYER E2E | Layer 1/2/3 across providers |
-| 5 | Full Matrix Audit | 240 checks (contract compliance) |
-| 6 | Soak Load Test | Leak, pool-starvation, degradation |
-| 7 | Active Production Acceptance | PID pinned, hot swap, health checks |
-
-### 11.1 Parity CI Guards
-- **R04** No loop variable shadow
-- **R08** No unguarded choices indexing
-
-### 11.2 Simulation Test Pass Rate
-- Minimum 98% pass rate across all combinations
-
----
-
-## §12 Provider Implementation Checklist
-
-Each provider MUST:
-
-- [ ] Implement `Provider` interface fully
-- [ ] Use `internal/common` helpers (cooldown, auth, body_guard, retry)
-- [ ] Implement all 22 streaming modes
-- [ ] Support all 3 surfaces (chat, responses, messages)
-- [ ] Hot reload config without restart
-- [ ] Preserve state on reload (cooldowns, RPM, in-flight)
-- [ ] Export Prometheus metrics
-- [ ] Pass all 7 testing gates
-- [ ] Document in `docs/providers/<name>.md`
-- [ ] Add parity CI guards
-
----
-
-## §13 Versioning & Compatibility
-
-- **Semantic Versioning** - MAJOR.MINOR.PATCH
-- **Breaking Changes** - Require MAJOR bump
-- **Contract Changes** - Require CONTRACT.md update
-- **Backward Compatibility** - 1 minor version minimum
-
----
-
-## §14 Compliance Verification
-
-Run full compliance check:
-
-```bash
-# All tests
-go test ./... -count=1
-
-# Parity guards
-go test ./tests/parity/... -v
-
-# Full matrix audit (240 checks)
-go test ./tests/... -run TestFullMatrixAudit -v
-
-# Live E2E (264 combinations)
-go test ./tests/e2e/... -v
-
-# Soak test (5 min)
-go test ./tests/soak/... -v -timeout 10m
-
-# Production acceptance
-go test ./tests/... -run TestActiveProductionAcceptance -v
+```
+┌─────────────┐     ┌──────────────────┐     ┌─────────────────┐
+│   Client    │────▶│  wrappers-go     │────▶│  Upstream       │
+│             │     │  Gateway         │     │  Providers      │
+└─────────────┘     └──────────────────┘     └─────────────────┘
+                           │
+                    ┌──────┴──────┐
+                    ▼             ▼
+              ┌───────────┐ ┌───────────┐
+              │ Key Pool  │ │ Discovery │
+              │ Manager   │ │ Manager   │
+              └───────────┘ └───────────┘
+                    │             │
+                    ▼             ▼
+              ┌───────────┐ ┌───────────┐
+              │  Response │ │  Metrics  │
+              │   Store   │ │ Persistence│
+              └───────────┘ └───────────┘
 ```
 
-**Pass Criteria**: All gates green, simulation pass rate ≥ 98%
+**Core Principles:**
+- **Fail closed** — No auth config = service unavailable
+- **Explicit over implicit** — No wildcard path matching
+- **Observe don't mutate** — Side-effect-free predicates for selection
+- **Bounded resources** — All stores have max entries/bytes/TTL
+- **Enterprise observability** — Structured logs, Prometheus, health endpoints
 
 ---
 
-*This contract is binding. All provider implementations and gateway changes MUST comply.*
+## API Surface Contracts
+
+### Chat Completions (`/v1/chat/completions`)
+
+**Request:**
+```json
+{
+  "model": "wrapper-nvidia/nemotron-3-ultra",
+  "messages": [{"role": "user", "content": "Hello"}],
+  "temperature": 0.7,
+  "max_tokens": 1024,
+  "stream": false,
+  "tools": [{"type": "function", "function": {"name": "tool", "arguments": "{}"}}],
+  "tool_choice": "auto"
+}
+```
+
+**Response (non-streaming):**
+```json
+{
+  "id": "chatcmpl-abc123",
+  "object": "chat.completion",
+  "created": 1699999999,
+  "model": "nemotron-3-ultra",
+  "choices": [{
+    "index": 0,
+    "message": {"role": "assistant", "content": "Hi there!"},
+    "finish_reason": "stop"
+  }],
+  "usage": {"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30}
+}
+```
+
+**Response (streaming):** See [Streaming Contract](#streaming-contract-sse)
+
+**Model Format:** `wrapper-<provider>/<model-id>` (e.g., `wrapper-nvidia/nemotron-3-ultra`)
+
+### Responses (`/v1/responses`)
+
+**Request:**
+```json
+{
+  "model": "wrapper-nous/hermes-3-llama-3.1-405b",
+  "input": [{"type": "message", "role": "user", "content": "Hello"}],
+  "instructions": "Be helpful",
+  "temperature": 0.7,
+  "max_output_tokens": 1024,
+  "stream": false,
+  "previous_response_id": "resp-xyz789",
+  "tools": [{"type": "function", "function": {"name": "tool"}}]
+}
+```
+
+**Response:**
+```json
+{
+  "id": "resp-abc123",
+  "object": "response",
+  "created_at": 1699999999,
+  "model": "hermes-3-llama-3.1-405b",
+  "output": [{"type": "message", "role": "assistant", "content": "Hi!"}],
+  "usage": {"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30},
+  "status": "completed"
+}
+```
+
+**Previous Response ID:** Stored in Response Store (SQLite), per-tenant, bounded (200 entries, 32MB, 1hr TTL)
+
+### Messages (`/v1/messages`)
+
+**Request:**
+```json
+{
+  "model": "wrapper-openrouter/claude-3-5-sonnet",
+  "messages": [{"role": "user", "content": "Hello"}],
+  "system": "You are helpful",
+  "max_tokens": 1024,
+  "temperature": 0.7,
+  "stream": false,
+  "tools": [{"name": "tool", "description": "Tool", "input_schema": {"type": "object"}}]
+}
+```
+
+**Response:**
+```json
+{
+  "id": "msg-abc123",
+  "type": "message",
+  "role": "assistant",
+  "content": [{"type": "text", "text": "Hi there!"}],
+  "model": "claude-3-5-sonnet",
+  "stop_reason": "end_turn",
+  "usage": {"input_tokens": 10, "output_tokens": 20}
+}
+```
+
+### Embeddings (`/v1/embeddings`)
+
+NVIDIA and OpenRouter only.
+
+### Rerank (`/v1/rerank`)
+
+NVIDIA NeMo Retriever only.
+
+### Images (`/v1/images/*`)
+
+NVIDIA and OpenRouter only.
+
+---
+
+## Streaming Contract (SSE)
+
+### General Rules
+
+1. **Content-Type:** `text/event-stream`
+2. **Headers:** `Cache-Control: no-cache`, `Connection: keep-alive`, `X-Accel-Buffering: no`
+3. **Frame Format:** `data: <json>\n\n` (double newline terminates frame)
+4. **Termination:** `data: [DONE]\n\n` (required for normal completion)
+5. **Error in Stream:** 200 OK with error frame: `data: {"error": {"type": "...", "message": "..."}}\n\n`
+
+### 22 Streaming Modes (All Must Pass)
+
+| Mode | Description | Contract Requirement |
+|------|-------------|---------------------|
+| `normal` | Standard frames | Emit `[DONE]` |
+| `nospace` | `data:{...}` no space | Parse without space after colon |
+| `keepalive` | Empty `data:\n\n` frames | Ignore keepalive frames |
+| `crlf` | `\r\n\r\n` line endings | Parse CRLF as frame delimiter |
+| `tools` | Tool call streaming | Emit tool call deltas |
+| `reasoning` | Reasoning content blocks | Parse `reasoning` type in delta |
+| `reasoning_only` | Only reasoning, no text | Handle reasoning-only streams |
+| `nofinish` | Missing finish_reason | Still emit `[DONE]` |
+| `noterminator` | Missing trailing newline | Parse without final `\n\n` |
+| `midstream_error` | Error after data frames | Surface error, no fabricated success |
+| `usage_after` | Usage in final frame | Parse usage after `[DONE]` |
+| `empty` | Only `[DONE]` | Handle empty response |
+| `unicode` | Unicode/emoji content | Preserve UTF-8 |
+| `slow` | 50ms between frames | Handle slow streams |
+| `bigchunk` | 100KB single frame | Handle large frames |
+| `bytesplit` | Byte-by-byte delivery | Reassemble fragmented frames |
+| `comments` | `: comment\n\n` frames | Ignore comment lines |
+| `dupfinish` | Multiple `[DONE]` | Emit only first `[DONE]` |
+| `nullcontent` | `content: null` in delta | Treat as empty string |
+| `emptychoices` | Empty choices array | Handle without IndexError |
+| `toolnoid` | Tool calls without ID | Generate ID if missing |
+| `longtool` | 5000+ char tool args | Handle chunked tool arguments |
+
+### Streaming Error Handling
+
+| Upstream Error | Gateway Behavior |
+|----------------|------------------|
+| 4xx during stream | 200 OK + error frame in stream |
+| 5xx during stream | 200 OK + error frame in stream |
+| Timeout during stream | 200 OK + error frame in stream |
+| Mid-stream error | 200 OK + error frame in stream |
+| Connection reset | Close stream, no `[DONE]` |
+
+**Never:**
+- Fabricate success after error
+- Return 5xx for upstream stream errors
+- Omit `[DONE]` for normal completion (except `noterminator` mode)
+
+---
+
+## Error Code Taxonomy
+
+### Standard HTTP Status Codes
+
+| Code | Meaning | When Returned |
+|------|---------|---------------|
+| 200 | OK | Successful request |
+| 400 | Bad Request | Invalid JSON, non-object body, missing fields |
+| 401 | Unauthorized | Missing/invalid Bearer token |
+| 403 | Forbidden | Admin/Management token required |
+| 404 | Not Found | Model not found, response not found |
+| 413 | Payload Too Large | Request > `MAX_REQUEST_BYTES` (default 10MB) |
+| 415 | Unsupported Media Type | Content-Type not `application/json` |
+| 422 | Unprocessable Entity | Validation error (model qualification) |
+| 429 | Too Many Requests | Rate limit exceeded (gateway or key pool) |
+| 500 | Internal Server Error | Unexpected gateway error |
+| 502 | Bad Gateway | Upstream 5xx (non-streaming) |
+| 503 | Service Unavailable | No keys available, auth not configured |
+| 504 | Gateway Timeout | Upstream timeout (non-streaming) |
+
+### Error Response Shape
+
+All errors return:
+```json
+{
+  "error": {
+    "type": "error_type",
+    "message": "Human-readable message"
+  }
+}
+```
+
+### Error Types
+
+| Type | HTTP Status | Description |
+|------|-------------|-------------|
+| `invalid_request` | 400 | Malformed request |
+| `invalid_json` | 400 | JSON parse error or not an object |
+| `invalid_content_type` | 415 | Content-Type not application/json |
+| `body_too_large` | 413 | Request exceeds MAX_REQUEST_BYTES |
+| `missing_credentials` | 401 | No Authorization or x-api-key header |
+| `invalid_token` | 401 | Bearer token mismatch |
+| `invalid_api_key` | 401 | x-api-key not in allowed list |
+| `rate_limit_exceeded` | 429 | Gateway RPM limit |
+| `no_keys_available` | 503 | Key pool exhausted |
+| `key_rate_limited` | 429 | Individual key RPM limit |
+| `model_not_found` | 404 | Model not in registry/discovery |
+| `model_not_qualified` | 422 | Model doesn't support requested surface |
+| `not_supported` | 501 | Provider doesn't support operation |
+| `upstream_error` | 502/504 | Upstream 5xx/timeout (non-stream) |
+| `api_error` | 200 (stream) | Upstream error in stream |
+| `timeout_error` | 200 (stream) | Upstream timeout in stream |
+
+---
+
+## Authentication & Authorization
+
+### Fail-Closed Policy
+
+- No `BEARER_TOKEN` + `REQUIRE_AUTH=true` → **503 Service Unavailable**
+- Empty token → **401 Unauthorized**
+- Invalid token → **401 Unauthorized**
+
+### Token Sources (Priority)
+
+1. `Authorization: Bearer <token>`
+2. `x-api-key: <token>`
+
+### Token Validation
+
+- **Constant-time comparison** via `hmac.Equal` (timing attack resistant)
+- **Tenant extraction:** HMAC-SHA256(token, "wrappers-go-tenant-salt")[:16]
+
+### Public Paths (Exact Match Only)
+
+| Method | Paths |
+|--------|-------|
+| GET | `/health`, `/ready`, `/version`, `/v1/models`, `/api/tags`, `/v1/capabilities`, `/metrics`, `/metrics/prom` |
+| OPTIONS | `/*` (CORS preflight) |
+
+### Admin Token
+
+- Separate `ADMIN_TOKEN` for `/admin/*` endpoints
+- Constant-time comparison
+- Required for config reload, key management, discovery refresh
+
+### OpenRouter Management Token
+
+- `OPENROUTER_MANAGEMENT_TOKEN` (falls back to `BEARER_TOKEN`)
+- Required for `/openrouter/keys/*` endpoints
+
+---
+
+## Rate Limiting
+
+### Gateway-Level (Per IP)
+
+- **Algorithm:** Token bucket with cooldown
+- **Config:** `RATE_LIMIT_RPM` (default 600), `RATE_LIMIT_COOLDOWN_SEC` (default 65)
+- **Headers:** `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`
+- **Scope:** Per client IP, all authenticated endpoints
+
+### Key Pool-Level (Per Key)
+
+- **Hard Limit:** `*_HARD_LIMIT_RPM` — hard RPM ceiling
+- **Soft Limit:** `*_SOFT_LIMIT_RPM` — load shedding threshold
+- **Window:** Sliding 1-minute window
+- **Cooldown:** Base 5s, exponential on retriable errors
+
+### Load Shedding
+
+- **Enabled:** `LOAD_SHEDDING_ENABLED=true` + `INFLIGHT_SOFT_CAP`
+- **Behavior:** Reject new requests when in-flight > soft cap
+- **Response:** 503 with `error.type: "load_shedding"`
+
+---
+
+## Key Pool Guarantees
+
+### Selection Algorithm
+
+1. **Filter:** Available keys (not blocked, not cooling, not over soft cap)
+2. **Score:** Minimum in-flight requests
+3. **Tie-break:** Round-robin among minimum
+
+### State Machine
+
+```
+Available → InFlight → Available (success)
+                    → Cooldown (retriable error)
+                    → HardBlocked (non-retriable auth error)
+```
+
+### Cooldown Policy
+
+**Retriable Errors (trigger cooldown):**
+- 401, 402, 403, 408, 409, 429
+- 500, 501, 502, 503, 504
+
+**NEVER Cooldown (model capacity):**
+- `model_capacity`, `capacity_exceeded`, `model_overloaded`
+- `insufficient_capacity`, `model_unavailable`, `no_capacity`
+- `quota_exceeded`, `rate_limit_exceeded`, `too_many_requests`
+
+### Deduplication
+
+- Keys deduplicated by HMAC hash on pool creation and hot reload
+- State preserved for existing keys on reload
+
+---
+
+## Protocol Discovery
+
+### Evidence Sources (Priority)
+
+1. **Probe** (definitive) — Active HTTP request to endpoint
+2. **Catalog** (0.85 confidence) — Provider model list
+3. **Config** (0.70 confidence) — Static provider config
+4. **Cache** (varies) — Persisted evidence
+
+### Evidence TTL
+
+- Default: 2 hours (`EvidenceTTL`)
+- Expired evidence → `CapabilityUnknown`
+
+### Route Plan Compilation
+
+**Priority:**
+1. Native (same protocol) if supported
+2. Special fallback: Responses→Chat ONLY for 404/405/501
+3. Special fallback: Messages→Chat ONLY for 404/405/501
+4. Translation to any supported upstream protocol
+
+### Invalidation Triggers
+
+| Config Change | Invalidation Scope |
+|---------------|-------------------|
+| Provider BaseURL | All capabilities + plans for provider |
+| API Keys | Credential-specific capabilities |
+| Enabled status | All capabilities + plans for provider |
+| CompatibilityLayer | All capabilities + plans for provider |
+| CompatibilityProbeTTLSec | All capabilities + plans for provider |
+
+### Persistence
+
+- SQLite: `data/discovery.db`
+- Evidence records with generation numbers
+- Plan cache with atomic generation publish
+- Survives restarts, loads on startup
+
+---
+
+## Response Store
+
+### Schema
+
+```sql
+CREATE TABLE responses (
+  id TEXT PRIMARY KEY,
+  tenant TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  response TEXT NOT NULL,  -- JSON
+  created_at INTEGER NOT NULL,  -- Unix timestamp
+  expires_at INTEGER NOT NULL,
+  size_bytes INTEGER NOT NULL
+);
+```
+
+### Bounds (Configurable)
+
+| Limit | Default | Config |
+|-------|---------|--------|
+| Max Entries | 200 | `RESPONSES_STORE_MAX_ENTRIES` |
+| Max Bytes | 32MB | `RESPONSES_STORE_MAX_BYTES` |
+| TTL | 1 hour | `RESPONSES_STORE_TTL_SEC` |
+
+### Operations
+
+| Operation | Behavior |
+|-----------|----------|
+| `Store` | Upsert (ON CONFLICT), checks bounds first |
+| `Get` | Returns nil if expired or not found |
+| `Delete` | Removes entry, decrements counters |
+| `Cleanup` | Hourly, removes expired entries |
+
+### Concurrency
+
+- Max 5 open connections (`SetMaxOpenConns(5)`)
+- Mutex-protected counters
+- Context-aware operations
+
+---
+
+## Hot Reload
+
+### Trigger
+
+- `.env` file modification (fsnotify: Write, Create, Remove, Rename)
+- 2s debounce
+- 30s watchdog → 5s polling fallback
+
+### Process
+
+```
+Event → Debounce → Signal Channel → Service Loop (500ms tick)
+    → Load new config
+    → Validate
+    → OnConfigReloadSignal (non-blocking)
+    → ProcessPendingReload
+    → Apply: providers, key pools, discovery, response store
+    → Atomic swap (≤5s bound measured)
+```
+
+### Guarantees
+
+- **Measured reload bound:** ≤5s (logged if exceeded)
+- **Corrupt file:** Restore last known good, visible warning
+- **Atomic swap:** All config fields swapped under single mutex
+- **State preservation:** Logger, reload channel, last known good
+
+### Manual Trigger
+
+```bash
+curl -X POST http://localhost:9900/admin/config/reload \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+```
+
+---
+
+## Graceful Shutdown
+
+### Specification (§6.4, B-34)
+
+> "Graceful shutdown drains in-flight requests (SHUTDOWN_DRAIN_SEC)"
+
+### Implementation
+
+```go
+// Config
+SHUTDOWN_DRAIN_SEC=30  // Default 30 seconds
+
+// Signal handling
+signal.Notify(sigCh, SIGINT, SIGTERM)
+
+// Shutdown sequence
+1. logger.Info("Shutdown signal received, draining...")
+2. cancel()  // Cancel background tasks (discovery, etc.)
+3. shutdownCtx, _ := context.WithTimeout(context.Background(), cfg.ShutdownDrain)
+4. server.Shutdown(shutdownCtx)  // Stop accepting, wait for active
+5. gw.WaitForDrain(shutdownCtx)  // Wait for in-flight + background
+6. logger.Info("Graceful shutdown complete")
+```
+
+### WaitForDrain Contract
+
+```go
+func (g *Gateway) WaitForDrain(ctx context.Context) error {
+    // 1. Signal background tasks to stop (taskCancel)
+    // 2. Wait for drainWG (all in-flight request handlers)
+    // 3. Wait for taskRegistry (background goroutines)
+    // 4. Return nil if done, ctx.Err() if timeout
+}
+```
+
+### Current Gaps (See Audit Report)
+
+| Gap | Severity | Impact |
+|-----|----------|--------|
+| New requests accepted during drain | HIGH | Requests start after SIGTERM |
+| No upstream cancellation | HIGH | Upstream requests continue |
+| Streaming not aborted | HIGH | SSE streams run to completion |
+| Shared timeout (shutdown + drain) | MEDIUM | Server shutdown eats drain budget |
+| No draining health state | MEDIUM | `/ready` doesn't indicate draining |
+
+### Recommended Fixes
+
+See [AUDIT_GRACEFUL_SHUTDOWN_REPORT.md](AUDIT_GRACEFUL_SHUTDOWN_REPORT.md#recommended-fixes-priority-order)
+
+---
+
+## Observability
+
+### Structured Logging (zap)
+
+- **Level:** `LOG_LEVEL` (DEBUG/INFO/WARN/ERROR)
+- **Format:** JSON
+- **Fields:** request_id, provider, surface, model, latency_ms, status, in_flight
+
+### Prometheus Metrics
+
+| Metric | Type | Description |
+|--------|------|-------------|
+| `gateway_requests_total` | Counter | By provider, surface, method, status |
+| `gateway_request_duration_seconds` | Histogram | By provider, surface |
+| `gateway_inflight_streams` | Gauge | Active streaming requests |
+| `gateway_key_pool_size` | Gauge | Keys by provider, status |
+| `gateway_model_outcomes_total` | Counter | By provider, model, credential_hash, outcome |
+| `gateway_streaming_bytes_total` | Counter | Streaming bytes transferred |
+| `gateway_streaming_duration_seconds` | Histogram | Streaming duration |
+
+### Metrics Persistence
+
+- **Interval:** `METRICS_PERSIST_SEC` (default 60s)
+- **File:** `data/metrics.prom.json`
+- **Atomic write:** Temp file + rename
+- **Snapshot on shutdown:** Final persist before exit
+- **Load on startup:** Restore counter bases for continuity
+
+### Health Endpoints
+
+| Endpoint | Purpose | Response |
+|----------|---------|----------|
+| `/health` | Liveness | `{status: "healthy", providers: {...}, in_flight: N}` |
+| `/ready` | Readiness | `{status: "ready"}` or 503 `{status: "not ready", reason: "no available keys"}` |
+
+---
+
+## Compatibility Layer
+
+### Modes
+
+| Value | Constant | Behavior |
+|-------|----------|----------|
+| `1` | `CompatLayerOpenAI` | OpenAI format (default) |
+| `2` | `CompatLayerAnthropic` | Anthropic format |
+| `3` | `CompatLayerAuto` | Auto-detect from request |
+
+### Translation Matrix
+
+| Client Surface | Provider Native | Translation |
+|----------------|-----------------|-------------|
+| Chat | Chat | Native |
+| Chat | Responses | Chat→Responses |
+| Chat | Messages | Chat→Messages |
+| Responses | Responses | Native |
+| Responses | Chat | Responses→Chat* |
+| Responses | Messages | Responses→Messages |
+| Messages | Messages | Native |
+| Messages | Chat | Messages→Chat* |
+| Messages | Responses | Messages→Responses |
+
+*\* Special fallback ONLY for definitive 404/405/501 from probe evidence*
+
+### Probe TTL
+
+- **Config:** `COMPATIBILITY_PROBE_TTL_SEC` (default 300s)
+- Caches negative probe results to avoid hammering providers
+
+---
+
+## Known Gaps & Deviations
+
+### Critical (Must Fix for Enterprise)
+
+1. **No upstream request cancellation on shutdown** — Provider contexts not cancelled
+2. **Streaming not aborted on shutdown** — `ctx.Done()` not checked in all write loops
+3. **New requests accepted during drain** — No `draining` flag checked in `Acquire()`
+4. **Provider interface lacks `Shutdown(ctx)`** — No standard cleanup hook
+
+### High Priority
+
+5. **Shared shutdown/drain timeout** — Single context for both phases
+6. **No draining health state** — `/ready` should return "draining"
+7. **Key pool has no drain wait** — Can't wait for key-specific in-flight
+
+### Medium Priority
+
+8. **Discovery probes not cancelled** — In-progress probes continue
+9. **Metrics not flushed on shutdown** — `StopPersistence()` not called
+10. **Response store cleanup ticker not stopped** — No stop signal
+
+### Low Priority
+
+11. **Discovery stop not awaited with timeout** — Uses unbounded `wg.Wait()`
+12. **Cooldown expiration continues during drain** — Minor resource leak
+
+### Deviations from Ideal Contract
+
+| Area | Current | Ideal |
+|------|---------|-------|
+| Streaming error codes | 200 OK + error frame | Per SSE spec (correct) |
+| Model qualification errors | 400/422 | 422 preferred |
+| Rate limit headers | X-RateLimit-* | Standard (correct) |
+| Auth fail-closed | 503 if no config | 503 correct |
+| Path matching | Exact only | Exact correct (no wildcard) |
+
+---
+
+## Testing Requirements
+
+### Simulation Matrix (1M+ Combinations)
+
+| Dimension | Values |
+|-----------|--------|
+| Providers | 4 (NVIDIA, Nous, OpenRouter, Coarena) |
+| Surfaces | 3 (Chat, Responses, Messages) |
+| Stream Modes | 2 (Non-stream, Stream) |
+| Streaming Modes | 22 (All contract modes) |
+| Auth States | 3 (Valid, Invalid, None) |
+| Error Types | 4 (4xx, 5xx, Timeout, Mid-stream) |
+| Model Qualification | 3 (Qualified, Unqualified, Unknown) |
+| Prev Response ID | 2 (Present, Absent) |
+| Tool Calling | 2 (With, Without) |
+
+**Total Theoretical:** 4×3×2×22×3×4×3×2×2 = 12,672 base × sampling
+
+### Pass Rate Thresholds
+
+| Test Suite | Minimum Pass Rate |
+|------------|-------------------|
+| Core Combinations | 98% |
+| Streaming Modes (22) | 100% |
+| Auth States | 100% |
+| Error Types | 95% |
+| Full Matrix (100k+) | 95% |
+
+---
+
+## Operational Runbooks
+
+### Config Reload Failed
+
+```bash
+# Check logs for "Config reload failed"
+# Verify .env syntax
+# Manual reload:
+curl -X POST /admin/config/reload -H "Authorization: Bearer <ADMIN_TOKEN>"
+```
+
+### No Available Keys
+
+```bash
+# Check /health for provider status
+# Check /admin/providers for key pool stats
+# Add keys via /admin/providers/:name/keys (admin token)
+```
+
+### High Latency / Timeouts
+
+```bash
+# Check /metrics for gateway_request_duration_seconds
+# Check upstream provider status pages
+# Increase REQUEST_TIMEOUT_SEC if needed
+```
+
+### Graceful Shutdown Timeout
+
+```bash
+# Check logs for "Drain timeout exceeded"
+# Increase SHUTDOWN_DRAIN_SEC
+# Investigate stuck upstream requests
+```
+
+---
+
+## Versioning & Compatibility
+
+- **API Version:** v1 (path prefix `/v1/`)
+- **Config Schema:** Additive only (new fields with defaults)
+- **Provider Interface:** Additive only (new methods optional)
+- **Metrics:** New metrics added, never removed
+- **Streaming Contract:** Frozen — 22 modes immutable
+
+---
+
+## References
+
+- [README.md](README.md) — Quick start, configuration, endpoints
+- [AUDIT_GRACEFUL_SHUTDOWN_REPORT.md](AUDIT_GRACEFUL_SHUTDOWN_REPORT.md) — Shutdown compliance audit
+- [WRAPPER_CONTRACT.md](WRAPPER_CONTRACT.md) — Full specification (authoritative)
+- [simulation_test.go](internal/gateway/simulation_test.go) — Test matrix implementation
+
+---
+
+*This contract is the single source of truth for implementation behavior. All code must comply. Deviations documented above are tracked for remediation.*

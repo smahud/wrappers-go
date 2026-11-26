@@ -1,0 +1,362 @@
+{
+  "audit": {
+    "spec": "§6.4, B-34: Graceful shutdown drains in-flight requests (SHUTDOWN_DRAIN_SEC)",
+    "project": "wrappers-go",
+    "date": "2026-11-27",
+    "overall_status": "COMPLIANT_WITH_GAPS"
+  },
+  "configuration": {
+    "file": "internal/config/config.go",
+    "items": [
+      {
+        "name": "SHUTDOWN_DRAIN_SEC env var",
+        "status": "PASS",
+        "evidence": "config.go:258",
+        "details": "Loaded via getEnvDurationVal with 30s default"
+      },
+      {
+        "name": "Duration parsing",
+        "status": "PASS",
+        "evidence": "config.go:187-213",
+        "details": "Supports both 'Ns' format and bare seconds"
+      },
+      {
+        "name": "Hot reload support",
+        "status": "PASS",
+        "evidence": "config.go:671",
+        "details": "swapConfig preserves ShutdownDrain on reload"
+      }
+    ]
+  },
+  "gateway": {
+    "file": "internal/gateway/gateway.go",
+    "items": [
+      {
+        "name": "Atomic in-flight counter",
+        "status": "PASS",
+        "evidence": "gateway.go:103,1621,1624",
+        "details": "atomic.Int64 with Add(1)/Add(-1) on all handlers"
+      },
+      {
+        "name": "WaitGroup drain synchronization",
+        "status": "PASS",
+        "evidence": "gateway.go:102,1622,1625",
+        "details": "sync.WaitGroup tracks all in-flight requests"
+      },
+      {
+        "name": "WaitForDrain method",
+        "status": "PASS",
+        "evidence": "gateway.go:559-583",
+        "details": "Waits for drainWG + taskRegistry with context timeout"
+      },
+      {
+        "name": "Timeout logging with in-flight count",
+        "status": "PASS",
+        "evidence": "gateway.go:578-580",
+        "details": "Logs in_flight count on drain timeout"
+      },
+      {
+        "name": "Prometheus in-flight gauge",
+        "status": "PASS",
+        "evidence": "gateway.go:52-55,1629-1630",
+        "details": "gateway_inflight_streams gauge per provider"
+      },
+      {
+        "name": "Block new requests during drain",
+        "status": "FAIL",
+        "severity": "HIGH",
+        "evidence": "gateway.go:207, keypool/pool.go:207",
+        "details": "Acquire() doesn't check drain state; new requests accepted"
+      },
+      {
+        "name": "Upstream request cancellation",
+        "status": "FAIL",
+        "severity": "HIGH",
+        "evidence": "gateway.go:559-583",
+        "details": "No context cancellation propagates to providers"
+      },
+      {
+        "name": "Streaming abort on shutdown",
+        "status": "FAIL",
+        "severity": "HIGH",
+        "evidence": "gateway.go:1682,1827,2069",
+        "details": "SSE streams don't check ctx.Done() mid-stream consistently"
+      },
+      {
+        "name": "Draining health state",
+        "status": "FAIL",
+        "severity": "MEDIUM",
+        "evidence": "gateway.go:1261-1283",
+        "details": "/ready doesn't return 'draining' state"
+      }
+    ]
+  },
+  "main_entry": {
+    "file": "cmd/wrappers/main.go",
+    "items": [
+      {
+        "name": "Signal handling",
+        "status": "PASS",
+        "evidence": "main.go:110-112",
+        "details": "SIGINT/SIGTERM triggers shutdown"
+      },
+      {
+        "name": "Uses SHUTDOWN_DRAIN_SEC for server.Shutdown()",
+        "status": "PASS",
+        "evidence": "main.go:117,120",
+        "details": "context.WithTimeout(cfg.ShutdownDrain)"
+      },
+      {
+        "name": "Calls WaitForDrain",
+        "status": "PASS",
+        "evidence": "main.go:124",
+        "details": "gw.WaitForDrain(shutdownCtx)"
+      },
+      {
+        "name": "Shared timeout for shutdown and drain",
+        "status": "FAIL",
+        "severity": "MEDIUM",
+        "evidence": "main.go:117",
+        "details": "Single context used for both server.Shutdown and WaitForDrain"
+      },
+      {
+        "name": "Metrics persistence not flushed",
+        "status": "FAIL",
+        "severity": "LOW",
+        "evidence": "main.go:120-127",
+        "details": "metrics.StopPersistence() not called"
+      }
+    ]
+  },
+  "key_pool": {
+    "file": "internal/keypool/pool.go",
+    "items": [
+      {
+        "name": "Per-key in-flight tracking",
+        "status": "PASS",
+        "evidence": "pool.go:37,49-56,231-244",
+        "details": "atomic.Int32 per key with increment/decrement"
+      },
+      {
+        "name": "Shutdown-aware acquire",
+        "status": "FAIL",
+        "severity": "HIGH",
+        "evidence": "pool.go:207",
+        "details": "Acquire() doesn't check for drain/shutdown state"
+      },
+      {
+        "name": "Drain wait for in-flight keys",
+        "status": "FAIL",
+        "severity": "MEDIUM",
+        "evidence": "pool.go:263-307",
+        "details": "Stats shows in-flight but no wait mechanism"
+      }
+    ]
+  },
+  "providers": {
+    "file": "internal/providers/interface.go",
+    "items": [
+      {
+        "name": "Context passed to all methods",
+        "status": "PASS",
+        "evidence": "interface.go:13-86",
+        "details": "All provider methods accept context.Context"
+      },
+      {
+        "name": "Shutdown hook in interface",
+        "status": "FAIL",
+        "severity": "HIGH",
+        "evidence": "interface.go:13-86",
+        "details": "No Shutdown() or Close() method defined"
+      },
+      {
+        "name": "Streaming context cancellation",
+        "status": "FAIL",
+        "severity": "HIGH",
+        "evidence": "gateway.go:1682,1827,2069",
+        "details": "Stream handlers don't consistently check ctx.Done()"
+      }
+    ]
+  },
+  "telemetry": {
+    "file": "internal/telemetry/telemetry.go",
+    "items": [
+      {
+        "name": "Stoppable persistence",
+        "status": "PASS",
+        "evidence": "telemetry.go:368-373",
+        "details": "StopPersistence() closes channel and waits"
+      },
+      {
+        "name": "Called on shutdown",
+        "status": "FAIL",
+        "severity": "LOW",
+        "evidence": "main.go, gateway.go:595-628",
+        "details": "Not invoked in gateway.Close() or main.go"
+      }
+    ]
+  },
+  "storage": {
+    "file": "internal/storage/responsestore.go",
+    "items": [
+      {
+        "name": "Close method",
+        "status": "PASS",
+        "evidence": "responsestore.go:322-324",
+        "details": "Closes SQLite connection"
+      },
+      {
+        "name": "Graceful cleanup ticker stop",
+        "status": "FAIL",
+        "severity": "LOW",
+        "evidence": "responsestore.go:294-302",
+        "details": "cleanupLoop has no stop signal"
+      }
+    ]
+  },
+  "discovery": {
+    "file": "internal/discovery/discovery.go",
+    "items": [
+      {
+        "name": "Stop method with wait",
+        "status": "PASS",
+        "evidence": "discovery.go:225-231",
+        "details": "Stop() closes channel and wg.Wait()"
+      },
+      {
+        "name": "Active probe cancellation",
+        "status": "FAIL",
+        "severity": "MEDIUM",
+        "evidence": "discovery.go:376-398",
+        "details": "In-progress probes not cancelled on stop"
+      }
+    ]
+  },
+  "severity_summary": {
+    "CRITICAL": 0,
+    "HIGH": 4,
+    "MEDIUM": 6,
+    "LOW": 3
+  },
+  "gaps": [
+    {
+      "id": "GAP-001",
+      "title": "New requests accepted during drain",
+      "severity": "HIGH",
+      "component": "gateway/keypool",
+      "fix": "Add draining atomic flag; check in Acquire() and gateway handlers"
+    },
+    {
+      "id": "GAP-002",
+      "title": "No upstream request cancellation",
+      "severity": "HIGH",
+      "component": "gateway/providers",
+      "fix": "Add Shutdown(ctx) to Provider interface; call in WaitForDrain"
+    },
+    {
+      "id": "GAP-003",
+      "title": "Streaming responses not aborted on shutdown",
+      "severity": "HIGH",
+      "component": "gateway",
+      "fix": "Check ctx.Done() in all streaming write loops"
+    },
+    {
+      "id": "GAP-004",
+      "title": "No provider shutdown hook",
+      "severity": "HIGH",
+      "component": "providers/interface",
+      "fix": "Add Shutdown(ctx context.Context) error to Provider interface"
+    },
+    {
+      "id": "GAP-005",
+      "title": "Shared timeout for server shutdown and drain",
+      "severity": "MEDIUM",
+      "component": "config/main",
+      "fix": "Add separate DrainTimeout config; use distinct contexts"
+    },
+    {
+      "id": "GAP-006",
+      "title": "No draining health state",
+      "severity": "MEDIUM",
+      "component": "gateway",
+      "fix": "Return 'draining' from /ready when IsDraining()"
+    },
+    {
+      "id": "GAP-007",
+      "title": "Key pool has no drain wait",
+      "severity": "MEDIUM",
+      "component": "keypool",
+      "fix": "Add WaitForDrain(ctx) to Pool"
+    },
+    {
+      "id": "GAP-008",
+      "title": "Discovery probes not cancelled",
+      "severity": "MEDIUM",
+      "component": "discovery",
+      "fix": "Pass context to probes; cancel on stop"
+    },
+    {
+      "id": "GAP-009",
+      "title": "Metrics persistence not flushed on shutdown",
+      "severity": "LOW",
+      "component": "telemetry/main",
+      "fix": "Call metrics.StopPersistence() in gateway.Close()"
+    },
+    {
+      "id": "GAP-010",
+      "title": "Response store cleanup ticker not stopped",
+      "severity": "LOW",
+      "component": "storage",
+      "fix": "Add stop channel to cleanupLoop"
+    },
+    {
+      "id": "GAP-011",
+      "title": "Discovery stop not awaited with timeout",
+      "severity": "LOW",
+      "component": "gateway/discovery",
+      "fix": "Add timeout to discovery.Stop() or use context"
+    }
+  ],
+  "recommended_fixes_priority": [
+    "1. Add draining flag + block new requests (GAP-001)",
+    "2. Add Provider.Shutdown() interface + call in WaitForDrain (GAP-002, GAP-004)",
+    "3. Check ctx.Done() in all streaming handlers (GAP-003)",
+    "4. Separate ShutdownTimeout from DrainTimeout (GAP-005)",
+    "5. Add draining state to /ready endpoint (GAP-006)",
+    "6. Add Pool.WaitForDrain() (GAP-007)",
+    "7. Cancel discovery probes on stop (GAP-008)",
+    "8. Flush metrics on shutdown (GAP-009)",
+    "9. Stop response store cleanup ticker (GAP-010)",
+    "10. Await discovery stop with timeout (GAP-011)"
+  ],
+  "test_coverage_gaps": [
+    {
+      "test": "SIGTERM -> drain completes within SHUTDOWN_DRAIN_SEC",
+      "priority": "HIGH"
+    },
+    {
+      "test": "In-flight requests complete, new requests rejected during drain",
+      "priority": "HIGH"
+    },
+    {
+      "test": "Streaming request aborted mid-stream on shutdown",
+      "priority": "HIGH"
+    },
+    {
+      "test": "Upstream provider request cancelled on gateway shutdown",
+      "priority": "HIGH"
+    },
+    {
+      "test": "WaitForDrain returns error on timeout",
+      "priority": "MEDIUM"
+    },
+    {
+      "test": "/ready returns 'draining' during drain",
+      "priority": "MEDIUM"
+    },
+    {
+      "test": "Kill -9 during drain (verify no data loss)",
+      "priority": "LOW"
+    }
+  ]
+}
