@@ -1385,7 +1385,6 @@ func (g *Gateway) handleListModels(c *gin.Context) {
 			return
 		}
 	}
-
 	// Fallback to registry
 	models := g.registry.ListModels(c.Request.Context())
 	cfg := g.config.Snapshot()
