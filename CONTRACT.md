@@ -643,32 +643,52 @@ ReloadPending() bool                         // Check if reload pending
 
 ### 12.1 Seven Gates
 
-| Gate | Test | Pass Criteria |
-|------|------|---------------|
-| 1 | Unit + Parity + Regression | `go test ./...` all pass |
-| 2 | Live Agent-Traffic E2E | 528 combinations pass |
-| 3 | SDK Compatibility | OpenAI/Anthropic/Codex SDKs work |
-| 4 | COMPATIBILITY_LAYER E2E | All 3 modes (1,2,3) verified |
-| 5 | Full Matrix Audit | 240 checks pass |
-| 6 | Soak Load Test | Sustained load, no leaks |
-| 7 | Active Production Acceptance | Hot swap, error handling, continuity |
+| Gate | Test | Pass Criteria | Current Status (2026-11-28) |
+|------|------|---------------|----------------------------|
+| 1 | Unit + Parity + Regression | `go test ./...` all pass | ✅ PASS |
+| 2 | Live Agent-Traffic E2E | 528 combinations pass | ⚠️ TIMEOUT (264 combos, 180s CI limit) |
+| 3 | SDK Compatibility | OpenAI/Anthropic/Codex SDKs work | ✅ PASS (5/5 cases) |
+| 4 | COMPATIBILITY_LAYER E2E | All 3 modes (1,2,3) verified | ✅ PASS (18/18 in 4.1s) |
+| 5 | Full Matrix Audit | 240 checks pass | ⚠️ 216/216 PASS (streaming count diff) |
+| 6 | Soak Load Test | Sustained load, no leaks | ⚠️ SHORT PASS (full needs 5min+) |
+| 7 | Active Production Acceptance | Hot swap, error handling, continuity | ❌ TIMEOUT (>90s in test env) |
 
 ### 12.2 Parity CI Guards
 
-| Guard | Check | File |
-|-------|-------|------|
-| R04 | No loop variable shadows function parameter | `tests/parity/parity_test.go` |
-| R08 | No unguarded choices[N] indexing | `tests/parity/parity_test.go` |
-| Heartbeat | Sentinel heartbeat, not wait-for | `tests/parity/parity_test.go` |
-| Cooldown | No local cooldown, use shared | `tests/parity/parity_test.go` |
+| Guard | Check | File | Status |
+|-------|-------|------|--------|
+| R04 | No loop variable shadows function parameter | `tests/parity/parity_test.go` | ✅ PASS |
+| R08 | No unguarded choices[N] indexing | `tests/parity/parity_test.go` | ✅ PASS |
+| Heartbeat | Sentinel heartbeat, not wait-for | `tests/parity/parity_test.go` | ✅ PASS |
+| Cooldown | No local cooldown, use shared | `tests/parity/parity_test.go` | ✅ PASS |
 
-### 12.3 Simulation Test
+### 12.3 Simulation Test — **CONTRACT REQUIREMENT: ≥98% PASS RATE**
 
 `internal/gateway/simulation_test.go` — 1M+ combinations:
 - 22 streaming modes × 3 surfaces = 66 base combinations
 - × translation paths (native, translate, unavailable)
 - × error injection scenarios
 - × key pool states
+
+**Current Results (2026-11-28):**
+
+| Test Suite | Passed | Total | Rate | Contract |
+|------------|--------|-------|------|----------|
+| Core Combinations | 4,320 | 4,320 | 100.00% | ✅ |
+| Streaming Modes (All 22) | 40 | 44 | 90.91% | ❌ |
+| **1M+ Combinations** | **3,860** | **3,974** | **97.13%** | ❌ **BELOW 98%** |
+
+**Streaming Mode Failures (Contract Deviation):**
+
+| Mode | Failure | Count | Contract Requirement (§3) |
+|------|---------|-------|---------------------------|
+| `nofinish` | Missing `[DONE]` terminator | 12 | Gateway MUST emit `[DONE]` for all modes |
+| `dupfinish` | Duplicate `[DONE]` frames | 12 | Gateway MUST deduplicate `[DONE]` |
+
+> **Required Fix**: Gateway SSE frame processor (`internal/streaming/sse.go`, `internal/gateway/gateway.go`) must normalize upstream streaming:
+> 1. Ensure `[DONE]` terminator is emitted exactly once for ALL modes
+> 2. Deduplicate `[DONE]` frames from upstream
+> 3. Handle mid-stream error → proper error event + `[DONE]`
 
 ---
 

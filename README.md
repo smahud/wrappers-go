@@ -874,6 +874,30 @@ go test ./tests/parity/... -run TestParity_AllWrappersUseSentinelHeartbeatNotWai
 go test ./tests/parity/... -run TestParity_NoWrapperShadowsSharedCooldownHelper
 ```
 
+### Testing Gate Results (from CI Audit 2026-11-28)
+
+| Gate | Status | Details |
+|------|--------|---------|
+| **Gate 1** Unit + Parity + Regression | ✅ PASS | All parity guards pass; unit tests structured |
+| **Gate 2** Live Agent-Traffic E2E (528 combos) | ⚠️ TIMEOUT | 264 combos implemented; 180s CI timeout (gateway-per-test overhead) |
+| **Gate 3** SDK Compatibility | ✅ PASS | 5/5 test cases pass (completed, streaming, function call, reasoning, usage) |
+| **Gate 4** COMPATIBILITY_LAYER E2E | ✅ PASS | 18/18 sub-tests pass (2 providers × 3 surfaces × 3 layers) in 4.1s |
+| **Gate 5** Full Matrix Audit (240 checks) | ⚠️ 216/216 PASS | 216 checks run (streaming mode counting diff from documented 240) |
+| **Gate 6** Soak Load Test | ⚠️ SHORT PASS | TestSoakShort passes; full 5min test needs extended runtime |
+| **Gate 7** Active Production Acceptance | ❌ TIMEOUT | Test hangs >90s; needs live production-like environment |
+| **Parity Guard R04** | ✅ PASS | 100+ potential shadows logged, no actual bugs |
+| **Parity Guard R08** | ✅ PASS | No unguarded choices[N] indexing found |
+| **Simulation Pass Rate** | ❌ 97.13% | **Below 98% contract** — Core: 100%, Streaming: 90.91% |
+
+#### Simulation Test Failure Breakdown
+
+| Mode | Failure Type | Count | Root Cause |
+|------|-------------|-------|------------|
+| `nofinish` | Missing `[DONE]` terminator | 12 | Gateway doesn't normalize upstream missing `[DONE]` |
+| `dupfinish` | Duplicate `[DONE]` detected | 12 | Gateway doesn't deduplicate `[DONE]` frames |
+
+> **Contract Deviation**: Per WRAPPER_CONTRACT.md §3, gateway MUST ensure `[DONE]` terminator for all modes and deduplicate `[DONE]` frames. Currently fails for `nofinish` and `dupfinish` streaming modes.
+
 ---
 
 ## 10. Observability
@@ -1090,14 +1114,19 @@ curl -H "Authorization: Bearer admin-token" http://localhost:9900/admin/config
 |-----------|--------|-----------------|
 | Correctness | ✅ PASS | - |
 | Security | ⚠️ PASS* | CORS overly permissive; ManagementToken fallback |
-| Performance | ❌ FAIL | No p99 verification, load shedding off, no memory limit, no circuit breakers |
+| Performance | ❌ FAIL | No p99 verification, load shedding off, no memory limit, no circuit breakers, streaming timeout misuse |
 | Reliability | ✅ PASS | OpenRouter error detail loss; Responses prev_response_id |
 | Observability | ❌ FAIL | Missing config reload metrics; Dashboard not implemented |
 | Configuration | ✅ PASS | - |
-| Parity | ⚠️ PASS* | Response store not injected to all providers |
-| Testing | ⚠️ PASS* | Soak test success rate below threshold |
+| Provider Parity | ⚠️ PARTIAL | Coarena MISSING (105KB Python); 17+ feature gaps |
+| Cross-Wrapper Parity | ⚠️ PASS* | Response store not injected to all providers |
+| Testing Gates | ❌ FAIL | 7/10 gates: Gate 2/7 timeout; Simulation 97.13% < 98%; nofinish/dupfinish normalization |
 
-> **Overall**: **NOT YET PRODUCTION READY** - Critical fixes needed for Performance and Observability dimensions.
+> **Overall**: **NOT YET PRODUCTION READY** - Critical fixes needed for:
+> 1. **Testing**: Streaming contract normalization (nofinish/dupfinish), CI timeouts
+> 2. **Observability**: Config reload metrics, dashboard implementation
+> 3. **Performance**: p99 verification, load shedding, memory limits, circuit breakers
+> 4. **Provider Parity**: Coarena implementation (if required)
 
 ---
 
