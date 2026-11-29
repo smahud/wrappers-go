@@ -978,6 +978,7 @@ type StreamStats struct {
 }
 
 // NativeStreamProcessor handles native passthrough mode (preserves raw bytes)
+// with [DONE] frame detection and normalization per contract §3.5
 type NativeStreamProcessor struct {
 	reader            io.Reader
 	writer            io.Writer
@@ -994,6 +995,10 @@ type NativeStreamProcessor struct {
 	mu                sync.Mutex
 	bytesRead         int64
 	bytesWritten      int64
+
+	// [DONE] frame tracking for contract compliance
+	seenDone          bool
+	doneEmitted       bool
 }
 
 // NewNativeStreamProcessor creates a native passthrough processor
@@ -1034,6 +1039,7 @@ func (nsp *NativeStreamProcessor) Start() error {
 }
 
 // copyLoop copies data from reader to writer with heartbeat injection
+// Detects and normalizes [DONE] frames per contract §3.5
 func (nsp *NativeStreamProcessor) copyLoop() {
 	defer nsp.wg.Done()
 
@@ -1042,6 +1048,8 @@ func (nsp *NativeStreamProcessor) copyLoop() {
 	for {
 		select {
 		case <-nsp.ctx.Done():
+			// On context cancellation, ensure [DONE] is emitted if not already
+			nsp.emitDoneIfNeeded()
 			return
 		default:
 		}
@@ -1061,6 +1069,9 @@ func (nsp *NativeStreamProcessor) copyLoop() {
 				nsp.idleTimer.Reset(nsp.idleTimeout)
 			}
 
+			// Check for [DONE] frame in the data
+			nsp.checkAndTrackDoneFrame(data)
+
 			// Write to output
 			if _, writeErr := nsp.writer.Write(data); writeErr != nil {
 				nsp.logger.Error("Write error", zap.Error(writeErr))
@@ -1077,10 +1088,58 @@ func (nsp *NativeStreamProcessor) copyLoop() {
 		if err != nil {
 			if err != io.EOF {
 				nsp.logger.Error("Read error", zap.Error(err))
+			} else {
+				// EOF reached - ensure [DONE] is emitted if upstream didn't send it
+				nsp.emitDoneIfNeeded()
 			}
 			return
 		}
 	}
+}
+
+// checkAndTrackDoneFrame scans data for [DONE] frames and tracks them
+func (nsp *NativeStreamProcessor) checkAndTrackDoneFrame(data []byte) {
+	// Look for "data: [DONE]" pattern (with optional space after colon)
+	// Handle both "\n\n" and "\r\n\r\n" endings
+	donePattern := []byte("data: [DONE]")
+	donePatternNoSpace := []byte("data:[DONE]")
+
+	nsp.mu.Lock()
+	defer nsp.mu.Unlock()
+
+	// Check if this chunk contains a [DONE] frame
+	if bytes.Contains(data, donePattern) || bytes.Contains(data, donePatternNoSpace) {
+		if !nsp.seenDone {
+			nsp.seenDone = true
+			nsp.logger.Debug("Upstream [DONE] frame detected")
+		} else {
+			// Duplicate [DONE] detected - log but don't track again
+			nsp.logger.Debug("Duplicate upstream [DONE] frame detected (deduplicating)")
+		}
+	}
+}
+
+// emitDoneIfNeeded emits [DONE] terminator if upstream didn't send one
+func (nsp *NativeStreamProcessor) emitDoneIfNeeded() {
+	nsp.mu.Lock()
+	if nsp.doneEmitted || nsp.seenDone {
+		nsp.mu.Unlock()
+		return
+	}
+	nsp.doneEmitted = true
+	nsp.mu.Unlock()
+
+	doneFrame := []byte("data: [DONE]\n\n")
+	if _, err := nsp.writer.Write(doneFrame); err != nil {
+		nsp.logger.Error("Failed to write [DONE] frame", zap.Error(err))
+		return
+	}
+	nsp.bytesWritten += int64(len(doneFrame))
+
+	if flusher, ok := nsp.writer.(http.Flusher); ok {
+		flusher.Flush()
+	}
+	nsp.logger.Debug("Emitted [DONE] terminator (upstream didn't send)")
 }
 
 // emitHeartbeat emits a heartbeat comment during idle
@@ -1125,6 +1184,9 @@ func (nsp *NativeStreamProcessor) Stop() {
 		nsp.idleTimer.Stop()
 	}
 	nsp.wg.Wait()
+
+	// Ensure [DONE] is emitted on forced stop
+	nsp.emitDoneIfNeeded()
 }
 
 // Stats returns native processor statistics

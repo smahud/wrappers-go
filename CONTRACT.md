@@ -84,7 +84,7 @@ wrappers-go/
 
 ### 2.2 Provider Scope
 
-Per WRAPPER_CONTRACT.md §1: **Active providers** — NVIDIA, Nous, OpenRouter (with management API). **Frozen** — Blackbox, Opencode (mock only, no live probes). Coarena is specified but **NOT YET IMPLEMENTED** in Go (active in Python, 105KB main.py).
+Per WRAPPER_CONTRACT.md §1: **Active providers** — NVIDIA, Nous, OpenRouter (with management API). **Frozen** — Blackbox, Opencode (mock only, no live probes). **Coarena** — Disabled by default (Python reference available at `/root/wrapper/wrappers.json`, 105KB main.py). Can be re-enabled by implementing `internal/providers/coarena/` and adding to `config.go` provider prefixes.
 
 ---
 
@@ -267,7 +267,7 @@ type Provider interface {
 | NVIDIA | `internal/providers/nvidia/nvidia.go` | ✅ Active |
 | Nous | `internal/providers/nous/nous.go` | ✅ Active |
 | OpenRouter | `internal/providers/openrouter/openrouter.go` | ✅ Active |
-| Coarena | `internal/providers/coarena/` | ❌ **MISSING** |
+| Coarena | `internal/providers/coarena/` | ⚠️ **DISABLED** (Python ref available) |
 | Blackbox | `internal/providers/blackbox/` | ❄️ Frozen (mock) |
 | OpenCode | `internal/providers/opencode/` | ❄️ Frozen (mock) |
 
