@@ -1,16 +1,18 @@
 # wrappers-go Technical Contract
 
 **Version:** 1.0.0
-**Last Updated:** 2026-11-28
-**Status:** Authoritative Specification — Reference for all patches, fixes, upgrades
+**Last Updated:** 2026-11-30
+**Status:** Spesifikasi teknis + status implementasi terverifikasi (lihat §12 dan README "Audit Status")
+
+> Dokumen ini membedakan secara tegas antara **kontrak yang diharapkan** dan **keadaan yang terverifikasi di repo**. Klaim lama "PRODUCTION READY" pada laporan audit historis tidak lagi dipakai sebagai acuan.
 
 ---
 
 ## 1. Normative Reference
 
-**This contract references [WRAPPER_CONTRACT.md](WRAPPER_CONTRACT.md) (v3.2, 2026-11-15) as the normative specification.**
+**Kontrak ini merujuk `WRAPPER_CONTRACT.md` (v3.2, 2026-11-15) sebagai spesifikasi normatif.** File tersebut **tidak ada di repo ini**; referensi implementasinya ada di `/root/wrapper`. Semua referensi ke sana bersifat eksternal dan tidak bisa dijadikan tautan lokal.
 
-Every behavioral requirement in WRAPPER_CONTRACT.md applies to wrappers-go. This document documents Go-specific implementation details, type definitions, interface contracts, and deviation policies. Where this document conflicts with WRAPPER_CONTRACT.md, the latter wins.
+Setiap requirement di WRAPPER_CONTRACT.md tetap berlaku bagi wrappers-go. Dokumen ini mencatat detail implementasi Go, definisi tipe, kontrak antarmuka, dan kebijakan deviasi. Jika dokumen ini bertentangan dengan WRAPPER_CONTRACT.md, yang terakhir menang secara normatif — tetapi status kepatuhan aktual harus dibaca dari hasil verifikasi di §12.
 
 **Contract compliance gates** (§11 of WRAPPER_CONTRACT.md) are implemented as Go test suites and must pass:
 1. Unit + parity + regression (`go test ./...`)
@@ -43,7 +45,6 @@ wrappers-go/
 │   ├── config/            # Configuration with hot reload
 │   │   ├── config.go      # Config struct, validation, fsnotify watcher
 │   │   └── config_test.go
-│   ├── dashboard/         # Embedded dashboard
 │   ├── discovery/         # Evidence-based capability discovery
 │   │   ├── discovery.go   # Manager, capabilities, route plans
 │   │   ├── evidence_store.go # Persisted evidence
@@ -61,9 +62,7 @@ wrappers-go/
 │   │   ├── nvidia/
 │   │   ├── nous/
 │   │   ├── openrouter/
-│   │   ├── blackbox/      # Frozen (mock only)
-│   │   ├── opencode/      # Frozen (mock only)
-│   │   └── frozen/        # Frozen provider base
+│   │   └── frozen/        # Basis bersama (mock)
 │   ├── registry/          # Model registry + call plans + outcomes
 │   │   └── registry.go
 │   ├── storage/           # Response store for previous_response_id
@@ -75,16 +74,27 @@ wrappers-go/
 │   └── telemetry/         # Prometheus metrics + persistence
 │       └── telemetry.go
 ├── tests/                 # Test fixtures and integration tests
-├── data/                  # SQLite databases (runtime)
+├── data/                  # SQLite databases (runtime, diabaikan git)
 ├── go.mod / go.sum
-├── CONTRACT.md            # This document
-├── README.md
-└── WRAPPER_CONTRACT.md    # Normative spec (copied from /root/wrapper)
+├── .env.example           # Template konfigurasi tanpa rahasia
+├── .gitignore             # File yang tidak boleh di-commit
+├── CONTRACT.md            # Dokumen ini
+└── README.md
 ```
+
+> Paket `dashboard/`, `blackbox/`, `opencode/`, dan `coarena/` **tidak ada** di source yang di-commit. `frozen/` hanya berisi basis mock.
 
 ### 2.2 Provider Scope
 
-Per WRAPPER_CONTRACT.md §1: **Active providers** — NVIDIA, Nous, OpenRouter (with management API). **Frozen** — Blackbox, Opencode (mock only, no live probes). **Coarena** — Disabled by default (Python reference available at `/root/wrapper/wrappers.json`, 105KB main.py). Can be re-enabled by implementing `internal/providers/coarena/` and adding to `config.go` provider prefixes.
+Berdasarkan WRAPPER_CONTRACT.md §1 dan keadaan source yang di-commit:
+
+| Provider | Status aktual | Keterangan |
+|----------|---------------|------------|
+| NVIDIA, Nous, OpenRouter | **Active** | Terdaftar di `config.go` provider prefixes |
+| Coarena | **Tidak ada di source** | Referensi Python ada di `/root/wrapper`; untuk mengaktifkan harus membuat `internal/providers/coarena/` dan menambah prefix di `config.go` |
+| Blackbox, OpenCode | **Tidak dikompilasi** | Hanya konsep "frozen" dalam kontrak; paketnya tidak ada di repo |
+
+Tidak ada probe live terhadap provider frozen.
 
 ---
 
@@ -267,9 +277,9 @@ type Provider interface {
 | NVIDIA | `internal/providers/nvidia/nvidia.go` | ✅ Active |
 | Nous | `internal/providers/nous/nous.go` | ✅ Active |
 | OpenRouter | `internal/providers/openrouter/openrouter.go` | ✅ Active |
-| Coarena | `internal/providers/coarena/` | ⚠️ **DISABLED** (Python ref available) |
-| Blackbox | `internal/providers/blackbox/` | ❄️ Frozen (mock) |
-| OpenCode | `internal/providers/opencode/` | ❄️ Frozen (mock) |
+| Coarena | `internal/providers/coarena/` | ❌ **TIDAK ADA** di source yang di-commit |
+| Blackbox | `internal/providers/blackbox/` | ❌ Tidak ada (konsep frozen) |
+| OpenCode | `internal/providers/opencode/` | ❌ Tidak ada (konsep frozen) |
 
 ### 4.2 Capability Matrix
 
@@ -495,10 +505,12 @@ State machine in `internal/compatibility/translator.go:ResponsesStreamState`
 
 ### 9.1 Environment Variable Precedence (WRAPPER_CONTRACT.md §9.3)
 
-1. **OS Environment** (highest - set at process start)
-2. **Explicit `WRAPPER_ENV_FILE`** (if set)
-3. **`.env` file** (default)
-4. **Defaults** (lowest)
+1. **OS Environment** (paling tinggi — diset saat proses start)
+2. **Explicit `WRAPPER_ENV_FILE`** (jika diset)
+3. **File `.env`** (default)
+4. **Default di `config.go`** (paling rendah)
+
+Template resmi adalah [`.env.example`](.env.example): semua kunci/token sengaja dikosongkan. Salin ke `.env` dan isi sendiri. `.env` dan `.env.*` sudah dikecualikan oleh [`.gitignore`](.gitignore), kecuali `.env.example`.
 
 ### 9.2 Global Configuration
 
@@ -643,15 +655,19 @@ ReloadPending() bool                         // Check if reload pending
 
 ### 12.1 Seven Gates
 
-| Gate | Test | Pass Criteria | Current Status (2026-11-28) |
-|------|------|---------------|----------------------------|
-| 1 | Unit + Parity + Regression | `go test ./...` all pass | ✅ PASS |
-| 2 | Live Agent-Traffic E2E | 528 combinations pass | ⚠️ TIMEOUT (264 combos, 180s CI limit) |
-| 3 | SDK Compatibility | OpenAI/Anthropic/Codex SDKs work | ✅ PASS (5/5 cases) |
-| 4 | COMPATIBILITY_LAYER E2E | All 3 modes (1,2,3) verified | ✅ PASS (18/18 in 4.1s) |
-| 5 | Full Matrix Audit | 240 checks pass | ⚠️ 216/216 PASS (streaming count diff) |
-| 6 | Soak Load Test | Sustained load, no leaks | ⚠️ SHORT PASS (full needs 5min+) |
-| 7 | Active Production Acceptance | Hot swap, error handling, continuity | ❌ TIMEOUT (>90s in test env) |
+Verifikasi langsung 2026-11-30: `go build ./...` exit 0; `go test -timeout 90s ./...` tidak hijau.
+
+| Gate | Test | Pass Criteria | Status terverifikasi |
+|------|------|---------------|----------------------|
+| 1 | Unit + Parity + Regression | `go test ./...` semua lulus | ❌ FAIL — 3 paket timeout: `internal/gateway`, `tests`, `tests/soak` |
+| 2 | Live Agent-Traffic E2E | 528 combinations pass | ❌ TIDAK ADA — script `tests/e2e_runtime/*.py` tidak ada di repo |
+| 3 | SDK Compatibility | OpenAI/Anthropic/Codex SDKs work | ⚠️ BELUM DIVERIFIKASI ULANG (klaim lama 5/5) |
+| 4 | COMPATIBILITY_LAYER E2E | All 3 modes (1,2,3) verified | ⚠️ BELUM DIVERIFIKASI ULANG (klaim lama 18/18) |
+| 5 | Full Matrix Audit | 240 checks pass | ⚠️ BELUM DIVERIFIKASI ULANG — paket `tests` timeout |
+| 6 | Soak Load Test | Sustained load, no leaks | ❌ TIMEOUT (90s) |
+| 7 | Active Production Acceptance | Hot swap, error handling, continuity | ❌ TIMEOUT (90s) |
+
+> **Tidak ada `.github/workflows`, Dockerfile, Makefile, atau LICENSE.** Gate 1 tidak bisa dinyatakan PASS tanpa pipeline CI yang menjalankannya secara konsisten. Paket lulus pada verifikasi ini: `internal/compatibility`, `internal/config`, `internal/discovery`, `internal/keypool`, `internal/registry`, `internal/storage`, `internal/streaming`, `tests/e2e`, `tests/parity`.
 
 ### 12.2 Parity CI Guards
 
@@ -670,25 +686,19 @@ ReloadPending() bool                         // Check if reload pending
 - × error injection scenarios
 - × key pool states
 
-**Current Results (2026-11-28):**
+**Hasil historis (2026-11-28, sudah usang):**
 
 | Test Suite | Passed | Total | Rate | Contract |
 |------------|--------|-------|------|----------|
 | Core Combinations | 4,320 | 4,320 | 100.00% | ✅ |
 | Streaming Modes (All 22) | 40 | 44 | 90.91% | ❌ |
-| **1M+ Combinations** | **3,860** | **3,974** | **97.13%** | ❌ **BELOW 98%** |
+| 1M+ Combinations | 3,860 | 3,974 | 97.13% | ❌ di bawah 98% |
 
-**Streaming Mode Failures (Contract Deviation):**
+Kegagalan historis: mode `nofinish` (tanpa `[DONE]`) dan `dupfinish` (`[DONE]` ganda), masing-masing 12 kasus. Perbaikan normalisasi streaming masuk commit `d5bc8f3`.
 
-| Mode | Failure | Count | Contract Requirement (§3) |
-|------|---------|-------|---------------------------|
-| `nofinish` | Missing `[DONE]` terminator | 12 | Gateway MUST emit `[DONE]` for all modes |
-| `dupfinish` | Duplicate `[DONE]` frames | 12 | Gateway MUST deduplicate `[DONE]` |
-
-> **Required Fix**: Gateway SSE frame processor (`internal/streaming/sse.go`, `internal/gateway/gateway.go`) must normalize upstream streaming:
-> 1. Ensure `[DONE]` terminator is emitted exactly once for ALL modes
-> 2. Deduplicate `[DONE]` frames from upstream
-> 3. Handle mid-stream error → proper error event + `[DONE]`
+> **Status 2026-11-30: BELUM TERVERIFIKASI ULANG.** `internal/gateway` timeout pada batas 90s sehingga angka ≥98% **tidak boleh diklaim**. Untuk menutup gate ini, jalankan simulasi dengan batas waktu memadai dan simpan hasilnya di repo, misalnya `go test ./internal/gateway/... -run TestSimulation -timeout 30m`.
+>
+> Kewajiban kontrak tetap berlaku: `[DONE]` tepat satu kali per stream, deduplikasi frame upstream, dan error di tengah stream harus menghasilkan event error + `[DONE]`.
 
 ---
 
@@ -697,11 +707,11 @@ ReloadPending() bool                         // Check if reload pending
 | NFR | Requirement | Current Status |
 |-----|-------------|----------------|
 | NFR-01 | Gateway overhead <10ms p99 | ❌ No automated verification |
-| NFR-02 | Concurrent streams ≥1000 | ⚠️ Load shedding disabled by default |
-| NFR-03 | Hot reload ≤5s | ✅ Measured, no enforcement |
-| NFR-04 | Graceful shutdown ≤30s | ✅ Implemented |
-| NFR-05 | Memory <100MB idle | ❌ No GOMEMLIMIT, no monitoring |
-| NFR-06 | 99.9% availability | ❌ No circuit breakers, no HA config |
+| NFR-02 | Concurrent streams ≥1000 | ❌ Belum diverifikasi; load shedding default off |
+| NFR-03 | Hot reload ≤5s | ⚠️ Pernah diukur, tanpa enforcement runtime |
+| NFR-04 | Graceful shutdown ≤30s | ✅ Diimplementasikan |
+| NFR-05 | Memory <100MB idle | ❌ Tidak ada batas memori aktif; `GOMEMLIMIT` tidak dibaca kode |
+| NFR-06 | 99.9% availability | ❌ Tidak ada circuit breaker dan tidak ada konfigurasi HA di repo |
 | NFR-07 | Single http.Client per provider | ✅ Verified |
 | NFR-08 | Connection pooling configured | ✅ MaxIdleConns=100-200 |
 | NFR-09 | Load shedding off by default | ✅ Verified |
@@ -762,7 +772,7 @@ Where Go implementation differs from Python reference:
 ## 16. Security Requirements
 
 1. **Fail-closed auth**: `REQUIRE_AUTH=true` + missing `BEARER_TOKEN` → 503
-2. **Byte-safe comparison**: `hmac.Equal()` for all token checks
+2. **Byte-safe comparison**: `subtle.ConstantTimeCompare()` untuk semua pemeriksaan token (`internal/common/auth.go`)
 3. **Header sanitization**: `sanitize_header_value()` on all forwarded headers
 4. **Admin separation**: `ADMIN_TOKEN` distinct from `BEARER_TOKEN`
 5. **OpenRouter management**: Separate `MANAGEMENT_TOKEN`
@@ -775,9 +785,10 @@ Where Go implementation differs from Python reference:
 
 ## 17. Versioning & Compatibility
 
-- **Go version**: 1.21+
+- **Go version**: 1.19+ (sesuai `go.mod`; diverifikasi dengan Go 1.19.8)
 - **Contract version**: 1.0.0
-- **Normative spec**: WRAPPER_CONTRACT.md v3.2
+- **Normative spec**: WRAPPER_CONTRACT.md v3.2 (eksternal, tidak ada di repo)
+- **Release artefacts**: belum ada CI, Dockerfile, Makefile, atau LICENSE
 - **Breaking changes**: Require major version bump
 - **Deprecation**: 2 minor versions notice
 
@@ -802,23 +813,30 @@ Where Go implementation differs from Python reference:
 | Response Store | `internal/storage/responsestore.go` |
 | Telemetry | `internal/telemetry/telemetry.go` |
 | Registry | `internal/registry/registry.go` |
+| Template konfigurasi | `.env.example` |
+| Daftar file yang diabaikan | `.gitignore` |
+
+> `WRAPPER_CONTRACT.md`, dashboard, Coarena, Blackbox, dan OpenCode tidak tersedia di repo ini; lihat §1 dan §2.2.
 
 ### Environment Variables Quick Reference
 
 ```bash
-# Required
-BEARER_TOKEN=xxx
-NVIDIA_API_KEY_1=xxx  # if NVIDIA enabled
-NOUS_API_KEY_1=xxx    # if Nous enabled
-OPENROUTER_API_KEY_1=xxx  # if OpenRouter enabled
+# Salin template lengkapnya: cp .env.example .env
+# Semua kunci/token di .env.example sengaja dikosongkan.
+BEARER_TOKEN=          # wajib bila REQUIRE_AUTH=true
+NVIDIA_API_KEY_1=      # bila NVIDIA_ENABLED=true
+NOUS_API_KEY_1=        # bila NOUS_ENABLED=true
+OPENROUTER_API_KEY_1=  # bila OPENROUTER_ENABLED=true
 
-# Optional
-ADMIN_TOKEN=xxx
-OPENROUTER_MANAGEMENT_TOKEN=xxx
+# Opsional
+ADMIN_TOKEN=
+OPENROUTER_MANAGEMENT_TOKEN=
 WRAPPER_ENV_FILE=/path/.env
-DATA_DIR=/data
-LOG_LEVEL=DEBUG
+DATA_DIR=./data
+LOG_LEVEL=INFO
 ```
+
+`.env` dan `.env.*` dikecualikan git, kecuali `.env.example`.
 
 ---
 

@@ -1,0 +1,43 @@
+# ============================================================
+# wrappers-go — file yang TIDAK boleh masuk git
+# ============================================================
+
+# Rahasia / konfigurasi lokal
+.env
+.env.*
+!.env.example
+
+# Data runtime
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Cache build & module (sering muncul saat go build/go test)
+.build-cache/
+.cache/
+.go-build/
+.go-cache/
+.go-mod-cache/
+.go-mod/
+.gomodcache/
+.gocache/
+.modcache/
+.tmpcache/
+.tmpmodcache/
+.testcache/
+.tmp/
+fresh_cache/
+
+# Binary & artefak test
+/wrappers
+/wrappers-go
+/wrappers-go-built
+*.test
+*.exe
+
+# File sementara hasil eksperimen
+README.md.new
+*.fixed
+fix_*.py
+*.log

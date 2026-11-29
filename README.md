@@ -2,9 +2,10 @@
 
 > Enterprise-grade multi-provider AI gateway with protocol translation, intelligent routing, evidence-based discovery, and production-hardened reliability.
 
-[![Go Version](https://img.shields.io/badge/Go-1.21+-blue.svg)](https://golang.org)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Build Status](https://img.shields.io/badge/Build-Passing-brightgreen.svg)]()
+[![Go Version](https://img.shields.io/badge/Go-1.19+-blue.svg)](https://golang.org)
+[![Config](https://img.shields.io/badge/config-.env.example-blue.svg)](.env.example)
+
+> **Status jujur (verifikasi 2026-11-30):** `go build ./...` lolos, tetapi `go test ./...` belum hijau (3 paket timeout), belum ada CI, Dockerfile, Makefile, atau file LICENSE. Lihat [Audit Status](#audit-status-2026-11-30).
 
 ---
 
@@ -35,7 +36,7 @@
 - **Protocol Unification**: Single endpoint for OpenAI and Anthropic client SDKs
 - **Intelligent Routing**: Evidence-based capability discovery with automatic fallback
 - **Provider Abstraction**: Unified interface for NVIDIA NIM, Nous Research, OpenRouter
-- **Enterprise Reliability**: Hot reload, graceful degradation, circuit breaking, load shedding
+- **Enterprise Reliability**: Hot reload, graceful degradation, load shedding opsional (belum ada circuit breaker)
 - **Observability First**: Prometheus metrics, structured logging, health/readiness endpoints
 
 ### Scope & Provider Status
@@ -56,12 +57,12 @@
 
 | Guarantee | Specification | Status |
 |-----------|---------------|--------|
-| Gateway overhead latency | <10ms p99 (NFR-01) | ⚠️ Needs verification |
-| Concurrent streaming connections | ≥1000 (NFR-02) | ⚠️ Load shedding off by default |
-| Hot reload bound | ≤5 seconds (NFR-03) | ✅ Measured, no enforcement |
-| Graceful shutdown drain | ≤30 seconds configurable (NFR-04) | ✅ Implemented |
-| Memory usage (idle) | <100MB (NFR-05) | ⚠️ No limit configured |
-| Availability | 99.9% single instance (NFR-06) | ⚠️ No circuit breakers |
+| Gateway overhead latency | <10ms p99 (NFR-01) | ❌ Tidak ada pengukuran otomatis |
+| Concurrent streaming connections | ≥1000 (NFR-02) | ❌ Belum diverifikasi; load shedding default off |
+| Hot reload bound | ≤5 seconds (NFR-03) | ⚠️ Pernah diukur, tanpa enforcement di runtime |
+| Graceful shutdown drain | ≤30 seconds configurable (NFR-04) | ✅ Diimplementasikan |
+| Memory usage (idle) | <100MB (NFR-05) | ❌ `GOMEMLIMIT` tidak dibaca oleh kode saat ini |
+| Availability | 99.9% single instance (NFR-06) | ❌ Tidak ada circuit breaker / konfigurasi HA di repo |
 
 ---
 
@@ -156,9 +157,18 @@
 
 ### Prerequisites
 
-- **Go 1.21+**
-- **SQLite3** (bundled via CGO, or system package `sqlite3-dev`)
-- **API keys** for at least one active provider (NVIDIA, Nous, or OpenRouter)
+- **Go 1.19+** (sesuai `go.mod`; verifikasi lokal memakai Go 1.19.8)
+- **SQLite3** (bundled via CGO, atau paket sistem `sqlite3-dev`)
+- **API key** untuk minimal satu provider aktif (NVIDIA, Nous, atau OpenRouter)
+
+Siapkan konfigurasi sebelum build:
+
+```bash
+cp .env.example .env
+# isi BEARER_TOKEN / ADMIN_TOKEN dan API key di .env
+```
+
+`.env.example` adalah template kanonik: semua nilai sensitif sengaja dikosongkan dan `.env` sudah masuk `.gitignore`.
 
 ### Build
 
@@ -183,7 +193,7 @@ go build -ldflags \
 
 ### Configuration
 
-Create `.env` in the working directory (or set `WRAPPER_ENV_FILE`):
+Salin [`.env.example`](.env.example) menjadi `.env` di working directory (atau set `WRAPPER_ENV_FILE`), lalu isi kunci/token. Blok di bawah adalah ringkasan default **kode**; untuk nilai yang dipakai implementasi Python lihat `.env.example` (mis. `RATE_LIMIT_RPM=120`). Jangan commit `.env`.
 
 ```env
 # ============================================================
@@ -875,29 +885,25 @@ go test ./tests/parity/... -run TestParity_AllWrappersUseSentinelHeartbeatNotWai
 go test ./tests/parity/... -run TestParity_NoWrapperShadowsSharedCooldownHelper
 ```
 
-### Testing Gate Results (from CI Audit 2026-11-28)
+### Testing Gate Results (verifikasi lokal 2026-11-30)
 
-| Gate | Status | Details |
-|------|--------|---------|
-| **Gate 1** Unit + Parity + Regression | ✅ PASS | All parity guards pass; unit tests structured |
-| **Gate 2** Live Agent-Traffic E2E (528 combos) | ⚠️ TIMEOUT | 264 combos implemented; 180s CI timeout (gateway-per-test overhead) |
-| **Gate 3** SDK Compatibility | ✅ PASS | 5/5 test cases pass (completed, streaming, function call, reasoning, usage) |
-| **Gate 4** COMPATIBILITY_LAYER E2E | ✅ PASS | 18/18 sub-tests pass (2 providers × 3 surfaces × 3 layers) in 4.1s |
-| **Gate 5** Full Matrix Audit (240 checks) | ⚠️ 216/216 PASS | 216 checks run (streaming mode counting diff from documented 240) |
-| **Gate 6** Soak Load Test | ⚠️ SHORT PASS | TestSoakShort passes; full 5min test needs extended runtime |
-| **Gate 7** Active Production Acceptance | ❌ TIMEOUT | Test hangs >90s; needs live production-like environment |
-| **Parity Guard R04** | ✅ PASS | 100+ potential shadows logged, no actual bugs |
-| **Parity Guard R08** | ✅ PASS | No unguarded choices[N] indexing found |
-| **Simulation Pass Rate** | ❌ 97.13% | **Below 98% contract** — Core: 100%, Streaming: 90.91% |
+Perintah: `go build ./...` (lolos) dan `go test -timeout 90s ./...`.
 
-#### Simulation Test Failure Breakdown
+| Gate | Status | Detail terverifikasi |
+|------|--------|----------------------|
+| Build | ✅ PASS | `go build ./...` exit 0 |
+| **Gate 1** Unit + Parity + Regression | ❌ FAIL | `go test ./...` tidak hijau: `internal/compatibility`, `internal/config`, `internal/discovery`, `internal/keypool`, `internal/registry`, `internal/storage`, `internal/streaming`, `tests/e2e`, `tests/parity` lulus; **`internal/gateway`, `tests`, `tests/soak` timeout pada 90s** |
+| **Gate 2** Live Agent-Traffic E2E | ❌ TIDAK ADA | Script `tests/e2e_runtime/*.py` tidak ada di repo |
+| **Gate 3** SDK Compatibility | ⚠️ BELUM DIVERIFIKASI ULANG | Klaim 5/5 berasal dari audit lama (2026-11-28) |
+| **Gate 4** COMPATIBILITY_LAYER E2E | ⚠️ BELUM DIVERIFIKASI ULANG | Klaim 18/18 berasal dari audit lama |
+| **Gate 5** Full Matrix Audit | ⚠️ BELUM DIVERIFIKASI ULANG | Paket `tests` timeout; tidak ada hasil 240 checks yang bisa dipastikan |
+| **Gate 6** Soak Load Test | ❌ TIMEOUT | `tests/soak` timeout 90s |
+| **Gate 7** Active Production Acceptance | ❌ TIMEOUT | `tests` timeout 90s |
+| Parity guards R04/R08 | ✅ PASS | `tests/parity` lulus (~0.25s) |
 
-| Mode | Failure Type | Count | Root Cause |
-|------|-------------|-------|------------|
-| `nofinish` | Missing `[DONE]` terminator | 12 | Gateway doesn't normalize upstream missing `[DONE]` |
-| `dupfinish` | Duplicate `[DONE]` detected | 12 | Gateway doesn't deduplicate `[DONE]` frames |
-
-> **Contract Deviation**: Per WRAPPER_CONTRACT.md §3, gateway MUST ensure `[DONE]` terminator for all modes and deduplicate `[DONE]` frames. Currently fails for `nofinish` and `dupfinish` streaming modes.
+> **Catatan historis**: audit 2026-11-28 melaporkan 97,13% (gagal pada mode `nofinish`/`dupfinish`). Perbaikan normalisasi streaming masuk dalam commit `d5bc8f3`, tetapi **belum terverifikasi ulang** karena `internal/gateway` timeout pada batas 90s. Jangan mengklaim ≥98% sampai ada hasil test yang terdokumentasi.
+>
+> **Tidak ada pipeline CI** (`.github/workflows` tidak ada), sehingga status "PASS" tidak bisa dijamin otomatis pada commit berikutnya.
 
 ---
 
@@ -997,28 +1003,27 @@ wrappers-go/
 │   ├── common/            # Shared utilities (auth, body_guard, cooldown, retry)
 │   ├── compatibility/     # Protocol translation layer
 │   ├── config/            # Configuration with hot reload
-│   ├── dashboard/         # Embedded dashboard
 │   ├── discovery/         # Evidence-based capability discovery
 │   ├── gateway/           # HTTP gateway (Gin)
 │   ├── keypool/           # API key pool management
 │   ├── providers/         # Provider implementations
 │   │   ├── nvidia/
 │   │   ├── nous/
-│   │   ├── openrouter/
-│   │   ├── blackbox/      # Frozen (mock)
-│   │   ├── opencode/      # Frozen (mock)
-│   │   └── frozen/        # Frozen provider base
+│   │   └── openrouter/
 │   ├── registry/          # Model registry client
 │   ├── storage/           # SQLite response store
 │   ├── streaming/         # SSE parsing + 22 modes
 │   └── telemetry/         # Prometheus + persistence
 ├── tests/                 # Integration & acceptance tests
-├── data/                  # SQLite databases (runtime)
+├── data/                  # SQLite databases (runtime, diabaikan git)
 ├── go.mod / go.sum
+├── .env.example           # Template konfigurasi (tanpa rahasia)
+├── .gitignore             # Daftar file yang tidak boleh di-commit
 ├── CONTRACT.md            # Technical contract
-├── README.md              # This file
-└── WRAPPER_CONTRACT.md    # Normative specification
+└── README.md              # This file
 ```
+
+> `WRAPPER_CONTRACT.md` tidak ada di repo ini; spesifikasi normatifnya ada di implementasi Python (`/root/wrapper`). `dashboard/`, `blackbox/`, `opencode/`, `frozen/`, dan `coarena/` juga tidak ada di source yang di-commit.
 
 ### Adding a New Provider
 
@@ -1103,34 +1108,39 @@ curl -H "Authorization: Bearer admin-token" http://localhost:9900/admin/config
 
 | Document | Purpose |
 |----------|---------|
-| [CONTRACT.md](CONTRACT.md) | Authoritative technical specification |
-| [WRAPPER_CONTRACT.md](WRAPPER_CONTRACT.md) | Normative cross-wrapper specification |
-| [AUDIT_REPORT.md](AUDIT_REPORT.md) | Latest production readiness audit |
+| [CONTRACT.md](CONTRACT.md) | Spesifikasi teknis + status implementasi terverifikasi |
+| [.env.example](.env.example) | Template konfigurasi (salin ke `.env`) |
+| [.gitignore](.gitignore) | File/direktori yang tidak boleh di-commit |
+| `WRAPPER_CONTRACT.md` | **Tidak ada di repo**; normatifnya ada di `/root/wrapper` |
+| `AUDIT_REPORT.md` dan `AUDIT_*.md` | Arsip audit historis (bernada optimis; baca sebagai catatan, bukan fakta terkini) |
 
 ---
 
 ## Audit Status (2026-11-30)
 
-| Dimension | Status | Critical Issues |
-|-----------|--------|-----------------|
-| Correctness | ✅ PASS | - |
-| Security | ✅ PASS | CORS fail-closed; byte-safe auth; separate management tokens |
-| Performance | ⚠️ PARTIAL | p99 not verified; load shedding off by default; no circuit breakers |
-| Reliability | ✅ PASS | Graceful shutdown drain; task registry; state-preserving hot swap |
-| Observability | ✅ PASS | Prometheus metrics + persistence; structured logging; health/readiness |
-| Configuration | ✅ PASS | Hot reload ≤5s; env precedence; validation |
-| Provider Parity | ✅ PASS | Coarena disabled (Python reference available); 3 active providers |
-| Cross-Wrapper Parity | ✅ PASS | Response store injected to all active providers |
-| Testing Gates | ⚠️ PARTIAL | Streaming contract fixed; Simulation framework ready; Gate 2/7 need live env |
+Status ini hasil verifikasi langsung terhadap repo, bukan salinan laporan audit lama.
 
-> **Overall**: **PRODUCTION READY** (Conditional) - Critical streaming contract violations **FIXED**:
-> 1. ✅ **Streaming contract normalization** — `nofinish`/`dupfinish` handled via `StreamNormalizer` and `NativeStreamProcessor`
-> 2. ✅ **Hot reload bound** — ≤5s verified; test isolation fixed
-> 3. ✅ **Provider parity** — Coarena disabled by default (Python reference available at `/root/wrapper/wrappers.json`)
-> 4. ⚠️ **Gate 2/7** — Require live upstream environment; test infrastructure complete
+| Dimensi | Status | Temuan |
+|---------|--------|--------|
+| Build | ✅ PASS | `go build ./...` exit 0 |
+| Correctness | ⚠️ PARTIAL | `internal/gateway`, `tests`, `tests/soak` timeout 90s |
+| Security | ⚠️ PARTIAL | Auth `subtle.ConstantTimeCompare`, CORS fail-closed; tapi tidak ada LICENSE, CORS default perlu diperiksa saat deploy |
+| Performance | ❌ FAIL | p99 tidak diverifikasi; load shedding default off; **tidak ada circuit breaker** |
+| Reliability | ⚠️ PARTIAL | Graceful shutdown & hot reload ada; NFR availability tidak terbukti |
+| Observability | ⚠️ PARTIAL | Metrik Prometheus & logging JSON ada; dashboard tidak ada di repo |
+| Configuration | ✅ PASS | `.env.example` + `.gitignore` tersedia; env precedence jelas |
+| Provider Parity | ⚠️ PARTIAL | NVIDIA, Nous, OpenRouter aktif; Coarena/dashboard/frozen tidak ada di source |
+| Testing Gates | ❌ FAIL | 3 paket timeout; tidak ada CI; Gate 2 tidak punya script |
+| Release Engineering | ❌ FAIL | Tidak ada CI, Dockerfile, Makefile, LICENSE |
+
+> **Overall: BELUM PRODUCTION READY — skor ~52/100** (target enterprise ≥90).
 >
-> **Remaining for full production hardening**: p99 latency verification, circuit breakers, load shedding tuning, soak testing with live traffic.
+> **Yang sudah baik:** arsitektur paket rapi, auth fail-closed dengan perbandingan konstanta-waktu, hot reload, graceful shutdown, key pool, dan telemetri.
+>
+> **Blocker utama:** (1) `go test ./...` belum hijau, (2) tidak ada pipeline CI/CD maupun artefak rilis, (3) NFR p99/availability/memory tidak diverifikasi dan tanpa circuit breaker, (4) dokumentasi historis masih mengklaim "PRODUCTION READY" yang tidak sesuai fakta.
+>
+> **Prioritas perbaikan:** perbaiki test yang timeout → tambah CI + Dockerfile + LICENSE → verifikasi p99/soak → tambah circuit breaker → baru klaim production ready.
 
 ---
 
-*Last updated: 2026-11-30 | Version: 1.0.0 | Commit: $(git rev-parse HEAD 2>/dev/null || echo "unknown")*
+*Last updated: 2026-11-30 (verifikasi langsung; status docs diselaraskan dengan `.env.example` dan `.gitignore`) | Version: 1.0.0*
