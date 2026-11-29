@@ -790,6 +790,22 @@ func (g *Gateway) onConfigReload(newCfg *config.Config) error {
 		}
 	}
 
+	// Cleanup: remove any providers that are active but not enabled in new config
+	// This handles providers that were added dynamically but are not in newCfg.Providers (e.g., disabled non-main providers)
+	enabledInNewCfg := make(map[string]bool)
+	for name, pc := range newCfg.Providers {
+		if pc.Enabled {
+			enabledInNewCfg[name] = true
+		}
+	}
+	for name := range g.providers {
+		if !enabledInNewCfg[name] {
+			g.logger.Info("Provider not enabled in new config, removing", zap.String("provider", name))
+			delete(g.providers, name)
+			// Note: keep key pools for in-flight requests
+		}
+	}
+
 	// Check for provider config changes and invalidate discovery
 	for name, pc := range newCfg.Providers {
 		oldPC := oldCfg.Providers[name]
@@ -4725,8 +4741,25 @@ func (p *pipeResponseWriter) Flush() {
 	// No-op, caller handles flushing
 }
 
+// nativeStreamWriter wraps http.ResponseWriter to implement io.Writer for NativeStreamProcessor
+type nativeStreamWriter struct {
+	http.ResponseWriter
+	flusher http.Flusher
+	logger  *zap.Logger
+}
+
+func (nsw *nativeStreamWriter) Write(data []byte) (int, error) {
+	n, err := nsw.ResponseWriter.Write(data)
+	if err != nil {
+		nsw.logger.Error("Downstream write error", zap.Error(err))
+		return n, err
+	}
+	nsw.flusher.Flush()
+	return n, nil
+}
+
 // streamNativeWithDisconnectHandling handles native streaming with proper client disconnect handling
-// and backpressure management
+// and backpressure management. Uses NativeStreamProcessor for contract-compliant [DONE] frame handling.
 func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypool.Key, req interface{}, prov providers.Provider, providerName, surface string, start time.Time) error {
 	logger := g.logger.Named("stream_native_" + surface)
 
@@ -4772,82 +4805,63 @@ func (g *Gateway) streamNativeWithDisconnectHandling(c *gin.Context, key *keypoo
 		return fmt.Errorf("streaming not supported")
 	}
 
-	// Stream with bounded buffer and backpressure handling
-	buf := make([]byte, 32*1024) // 32KB buffer
-	heartbeatTicker := time.NewTicker(15 * time.Second)
-	defer heartbeatTicker.Stop()
+	// Use NativeStreamProcessor for contract-compliant streaming:
+	// - Deduplicates [DONE] frames
+	// - Emits [DONE] if upstream didn't send it (nofinish mode)
+	// - Injects heartbeats at frame boundaries
+	// - Handles backpressure and context cancellation
+	streamWriter := &nativeStreamWriter{
+		ResponseWriter: c.Writer,
+		flusher:        flusher,
+		logger:         logger,
+	}
 
-	bytesWritten := int64(0)
-	maxBufferSize := int64(10 * 1024 * 1024) // 10MB max buffered
+	parserConfig := &streaming.ParserConfig{
+		MaxFrameSize:      1024 * 1024,      // 1MB
+		MaxBufferSize:     10 * 1024 * 1024, // 10MB
+		IdleTimeout:       30 * time.Second,
+		HeartbeatInterval: 15 * time.Second,
+		Logger:            logger,
+		EnableHeartbeats:  true,
+		NativeMode:        true, // Preserve raw bytes for native passthrough
+	}
 
-	for {
-		select {
-		case <-clientGone:
-			logger.Info("Client disconnected, canceling upstream",
+	nsp := streaming.NewNativeStreamProcessor(pr, streamWriter, parserConfig)
+
+	// Start the processor
+	if err := nsp.Start(); err != nil {
+		return fmt.Errorf("failed to start native stream processor: %w", err)
+	}
+
+	// Wait for completion or context cancellation
+	doneCh := make(chan error, 1)
+	go func() {
+		nsp.Wait()
+		doneCh <- nil
+	}()
+
+	select {
+	case <-clientGone:
+		logger.Info("Client disconnected, canceling upstream",
+			zap.String("provider", providerName),
+			zap.String("surface", surface))
+		nsp.Stop()
+		return nil // Don't return error for client disconnect
+	case err := <-upstreamErrCh:
+		if err != nil && err != io.EOF {
+			logger.Error("Upstream error",
 				zap.String("provider", providerName),
 				zap.String("surface", surface),
-				zap.Int64("bytes_written", bytesWritten))
-			// Key will be released by defer in caller
-			return nil // Don't return error for client disconnect
-		case err := <-upstreamErrCh:
-			if err != nil && err != io.EOF {
-				logger.Error("Upstream error",
-					zap.String("provider", providerName),
-					zap.String("surface", surface),
-					zap.Error(err))
-				// Record streaming error to metrics
-				if g.metrics != nil {
-					g.metrics.RecordError(providerName, surface, "upstream_stream_error")
-				}
-			}
-			return err
-		case <-heartbeatTicker.C:
-			// Emit heartbeat at clean frame boundary
-			if _, err := c.Writer.Write([]byte(": heartbeat\n\n")); err != nil {
-				logger.Error("Heartbeat write error", zap.Error(err))
-				return err
-			}
-			flusher.Flush()
-		default:
-			// Check backpressure - don't read if buffer is full
-			if bytesWritten > maxBufferSize {
-				logger.Warn("Backpressure: buffer full, pausing read",
-					zap.String("provider", providerName),
-					zap.Int64("bytes_written", bytesWritten))
-				time.Sleep(100 * time.Millisecond)
-				continue
-			}
-
-			// Set read deadline for upstream (only works for net.Conn, not PipeReader)
-			if deadlineReader, ok := interface{}(pr).(interface{ SetReadDeadline(time.Time) error }); ok {
-				deadlineReader.SetReadDeadline(time.Now().Add(5 * time.Second))
-			}
-
-			n, err := pr.Read(buf)
-			if n > 0 {
-				if _, werr := c.Writer.Write(buf[:n]); werr != nil {
-					logger.Error("Downstream write error",
-						zap.String("provider", providerName),
-						zap.Error(werr))
-					return werr
-				}
-				flusher.Flush()
-				bytesWritten += int64(n)
-			}
-			if err == io.EOF {
-				return nil
-			}
-			if err != nil {
-				logger.Error("Upstream read error",
-					zap.String("provider", providerName),
-					zap.Error(err))
-				// Record streaming error to metrics
-				if g.metrics != nil {
-					g.metrics.RecordError(providerName, surface, "upstream_read_error")
-				}
-				return err
+				zap.Error(err))
+			// Record streaming error to metrics
+			if g.metrics != nil {
+				g.metrics.RecordError(providerName, surface, "upstream_stream_error")
 			}
 		}
+		nsp.Stop()
+		return err
+	case err := <-doneCh:
+		return err
 	}
 }
 

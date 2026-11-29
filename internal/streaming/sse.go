@@ -1069,15 +1069,17 @@ func (nsp *NativeStreamProcessor) copyLoop() {
 				nsp.idleTimer.Reset(nsp.idleTimeout)
 			}
 
-			// Check for [DONE] frame in the data
-			nsp.checkAndTrackDoneFrame(data)
+			// Check for [DONE] frame in the data and filter duplicates
+			filteredData := nsp.filterDoneFrames(data)
 
 			// Write to output
-			if _, writeErr := nsp.writer.Write(data); writeErr != nil {
-				nsp.logger.Error("Write error", zap.Error(writeErr))
-				return
+			if len(filteredData) > 0 {
+				if _, writeErr := nsp.writer.Write(filteredData); writeErr != nil {
+					nsp.logger.Error("Write error", zap.Error(writeErr))
+					return
+				}
+				nsp.bytesWritten += int64(len(filteredData))
 			}
-			nsp.bytesWritten += int64(n)
 
 			// Flush if writer supports it
 			if flusher, ok := nsp.writer.(http.Flusher); ok {
@@ -1095,6 +1097,48 @@ func (nsp *NativeStreamProcessor) copyLoop() {
 			return
 		}
 	}
+}
+
+// filterDoneFrames filters duplicate [DONE] frames from data
+// Returns data with only the first [DONE] frame (if any)
+func (nsp *NativeStreamProcessor) filterDoneFrames(data []byte) []byte {
+	donePattern := []byte("data: [DONE]")
+	donePatternNoSpace := []byte("data:[DONE]")
+
+	nsp.mu.Lock()
+	defer nsp.mu.Unlock()
+
+	// Check if this chunk contains a [DONE] frame
+	hasDone := bytes.Contains(data, donePattern) || bytes.Contains(data, donePatternNoSpace)
+	if !hasDone {
+		return data
+	}
+
+	if !nsp.seenDone {
+		// First [DONE] - keep it and mark as seen
+		nsp.seenDone = true
+		nsp.logger.Debug("Upstream [DONE] frame detected")
+		return data
+	}
+
+	// Duplicate [DONE] - filter it out
+	nsp.logger.Debug("Duplicate upstream [DONE] frame detected (deduplicating)")
+	// Remove the duplicate [DONE] frame from the data
+	filtered := data
+	// Try to remove "data: [DONE]\n\n" or "data:[DONE]\n\n" or "data: [DONE]\r\n\r\n" or "data:[DONE]\r\n\r\n"
+	for _, pattern := range [][]byte{
+		[]byte("data: [DONE]\n\n"),
+		[]byte("data:[DONE]\n\n"),
+		[]byte("data: [DONE]\r\n\r\n"),
+		[]byte("data:[DONE]\r\n\r\n"),
+	} {
+		filtered = bytes.ReplaceAll(filtered, pattern, []byte(""))
+	}
+	// Also handle case where [DONE] might be at end without trailing newlines
+	filtered = bytes.ReplaceAll(filtered, []byte("data: [DONE]"), []byte(""))
+	filtered = bytes.ReplaceAll(filtered, []byte("data:[DONE]"), []byte(""))
+
+	return filtered
 }
 
 // checkAndTrackDoneFrame scans data for [DONE] frames and tracks them

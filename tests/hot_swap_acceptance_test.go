@@ -194,6 +194,7 @@ COARENA_ENABLED=false
 	// Test 5: Zero providers (disable all)
 	t.Run("ZeroProviders", func(t *testing.T) {
 		// Explicitly disable ALL providers including defaults
+		// Also explicitly clear API keys to avoid OS environment fallback
 		newConfig := `
 WRAPPER_ENV_FILE=` + configFile + `
 HOST=127.0.0.1
@@ -203,11 +204,16 @@ METRICS_ENABLED=false
 DATA_DIR=` + tmpDir + `
 BEARER_TOKEN=test-token
 NVIDIA_ENABLED=false
+NVIDIA_API_KEY=
 NOUS_ENABLED=false
+NOUS_API_KEY=
 OPENROUTER_ENABLED=false
+OPENROUTER_API_KEY=
 COARENA_ENABLED=false
 BLACKBOX_ENABLED=false
+BLACKBOX_API_KEY=
 OPENCODE_ENABLED=false
+OPENCODE_API_KEY=
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -254,11 +260,16 @@ METRICS_ENABLED=false
 DATA_DIR=` + tmpDir + `
 BEARER_TOKEN=test-token
 NVIDIA_ENABLED=false
+NVIDIA_API_KEY=
 NOUS_ENABLED=false
+NOUS_API_KEY=
 OPENROUTER_ENABLED=false
+OPENROUTER_API_KEY=
 COARENA_ENABLED=false
 BLACKBOX_ENABLED=false
+BLACKBOX_API_KEY=
 OPENCODE_ENABLED=false
+OPENCODE_API_KEY=
 `
 		if err := os.WriteFile(configFile, []byte(restoreConfig), 0644); err != nil {
 			t.Fatalf("Failed to restore config: %v", err)
