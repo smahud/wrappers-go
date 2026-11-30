@@ -211,7 +211,7 @@ type SimulationConfig struct {
 // DefaultSimulationConfig returns default configuration
 func DefaultSimulationConfig() SimulationConfig {
 	return SimulationConfig{
-		Providers:           []ProviderType{ProviderNVIDIA, ProviderNous, ProviderOpenRouter, ProviderCoarena},
+		Providers:           []ProviderType{ProviderNVIDIA, ProviderNous, ProviderOpenRouter}, // Exclude frozen providers per CONTRACT.md
 		Surfaces:            []SurfaceType{SurfaceChat, SurfaceResponses, SurfaceMessages},
 		StreamModes:         []StreamModeType{StreamModeNonStream, StreamModeStream},
 		StreamingModes:      AllStreamingModes(),

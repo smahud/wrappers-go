@@ -1079,15 +1079,25 @@ func (p *Persistence) Close() error {
 func (p *Persistence) cleanupLoop() {
 	defer p.wg.Done()
 
+	// Create a context that's cancelled when stopCh is closed
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-p.stopCh
+		cancel()
+	}()
+
 	ticker := time.NewTicker(p.config.CleanupInterval)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-p.stopCh:
+		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			p.cleanup(context.Background())
+			// Use a timeout context for each cleanup operation
+			cleanupCtx, cleanupCancel := context.WithTimeout(ctx, 10*time.Second)
+			p.cleanup(cleanupCtx)
+			cleanupCancel()
 		}
 	}
 }

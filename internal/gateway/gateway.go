@@ -1,11 +1,13 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -307,7 +309,7 @@ func NewTestGateway(t *testing.T, cfg *config.Config, mockProviders map[string]p
 	router.Use(processTimeMiddleware())
 
 	logger := telemetry.NewLogger("DEBUG")
-	metrics := telemetry.NewMetrics(false, cfg.DataDir, cfg.MetricsPersistSec)
+	metrics := telemetry.NewMetrics(true, cfg.DataDir, cfg.MetricsPersistSec)
 
 	respStoreMaxEntries := cfg.ResponsesStoreMaxEntries
 	if respStoreMaxEntries <= 0 {
@@ -376,6 +378,9 @@ func NewTestGateway(t *testing.T, cfg *config.Config, mockProviders map[string]p
 	} else {
 		gw.responseStore = rs
 	}
+
+	// Initialize task registry for background goroutines
+	gw.taskCtx, gw.taskCancel = context.WithCancel(context.Background())
 
 	// Use mock providers if provided, otherwise create real ones
 	if mockProviders != nil && len(mockProviders) > 0 {
@@ -607,6 +612,15 @@ func (g *Gateway) StartBackgroundTask(fn func(ctx context.Context)) {
 // Close closes the gateway and releases all resources
 func (g *Gateway) Close() error {
 	var errs []error
+
+	// Signal background tasks to stop and wait for them to complete
+	if g.taskCancel != nil {
+		g.taskCancel()
+	}
+	// Wait for background tasks with a timeout
+	drainCtx, drainCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	g.WaitForDrain(drainCtx)
+	drainCancel()
 
 	// Close registry
 	if g.registry != nil {
@@ -1043,7 +1057,58 @@ func (g *Gateway) bodyGuardMiddleware() gin.HandlerFunc {
 		RequireJSON:     true,
 		PreserveRawBody: true,
 	}
-	return common.BodyGuardMiddleware(bodyGuardCfg)
+	return func(c *gin.Context) {
+		// First, run the standard body guard (content type, size limit)
+		common.BodyGuardMiddleware(bodyGuardCfg)(c)
+		if c.IsAborted() {
+			return
+		}
+
+		// Then, validate JSON is an object (not array, string, number, null)
+		// Only for POST/PUT/PATCH requests with JSON content type
+		if c.Request.Method == "POST" || c.Request.Method == "PUT" || c.Request.Method == "PATCH" {
+			ct := c.GetHeader("Content-Type")
+			if strings.HasPrefix(ct, "application/json") && c.Request.Body != nil {
+				// Read and validate body
+				body, err := io.ReadAll(c.Request.Body)
+				if err != nil {
+					c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+						"error": gin.H{
+							"type":    "body_read_error",
+							"message": "Failed to read request body",
+						},
+					})
+					return
+				}
+				// Restore body for downstream handlers
+				c.Request.Body = io.NopCloser(bytes.NewReader(body))
+
+				if len(body) > 0 {
+					var jsonCheck interface{}
+					if err := json.Unmarshal(body, &jsonCheck); err != nil {
+						c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+							"error": gin.H{
+								"type":    "invalid_json",
+								"message": "Invalid JSON in request body",
+							},
+						})
+						return
+					}
+					if _, ok := jsonCheck.(map[string]interface{}); !ok {
+						// Valid JSON but not an object - reject with shaped 4xx
+						c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+							"error": gin.H{
+								"type":    "invalid_json",
+								"message": "Request body must be a JSON object",
+							},
+						})
+						return
+					}
+				}
+			}
+		}
+		c.Next()
+	}
 }
 
 // optionalAuth allows requests without auth (for public endpoints)
@@ -1183,9 +1248,7 @@ func (g *Gateway) authCheck(c *gin.Context, required bool) bool {
 	}
 
 	if cfg.RequireAuth && cfg.BearerToken == "" {
-		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
-			"error": "Service unavailable: authentication not configured",
-		})
+		g.writeAuthError(c, http.StatusServiceUnavailable, "Service unavailable: authentication not configured")
 		return false
 	}
 
@@ -1197,9 +1260,7 @@ func (g *Gateway) authCheck(c *gin.Context, required bool) bool {
 
 	if token == "" {
 		if required {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"error": "Missing authentication token",
-			})
+			g.writeAuthError(c, http.StatusUnauthorized, "Missing authentication token")
 			return false
 		}
 		return true
@@ -1207,9 +1268,7 @@ func (g *Gateway) authCheck(c *gin.Context, required bool) bool {
 
 	// Validate token
 	if !config.ConstantTimeCompare(token, cfg.BearerToken) {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-			"error": "Invalid authentication token",
-		})
+		g.writeAuthError(c, http.StatusUnauthorized, "Invalid authentication token")
 		return false
 	}
 
@@ -1218,6 +1277,31 @@ func (g *Gateway) authCheck(c *gin.Context, required bool) bool {
 	c.Set("tenant", tenant)
 
 	return true
+}
+
+// writeAuthError writes an authentication error in the appropriate format for the request path
+func (g *Gateway) writeAuthError(c *gin.Context, status int, message string) {
+	// Determine if this is an Anthropic Messages endpoint
+	isMessages := strings.Contains(c.Request.URL.Path, "/messages")
+
+	if isMessages {
+		// Anthropic error format: {"type": "error", "error": {"type": "...", "message": "..."}}
+		c.AbortWithStatusJSON(status, gin.H{
+			"type": "error",
+			"error": gin.H{
+				"type":    "authentication_error",
+				"message": message,
+			},
+		})
+	} else {
+		// OpenAI error format: {"error": {"type": "...", "message": "..."}}
+		c.AbortWithStatusJSON(status, gin.H{
+			"error": gin.H{
+				"type":    "authentication_error",
+				"message": message,
+			},
+		})
+	}
 }
 
 // extractTenantFromToken derives tenant namespace from Bearer token
@@ -5071,8 +5155,14 @@ func (g *Gateway) recordModelOutcomeAsync(provider, model, credentialHash, outco
 		return
 	}
 	g.StartBackgroundTask(func(ctx context.Context) {
-		if err := g.registry.RecordOutcome(ctx, provider, model, credentialHash, outcome, latencyMs, tokensIn, tokensOut, errMsg); err != nil {
-			g.logger.Error("Failed to record model outcome", zap.Error(err))
+		// Use a timeout context to prevent indefinite blocking on database operations
+		timeoutCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if err := g.registry.RecordOutcome(timeoutCtx, provider, model, credentialHash, outcome, latencyMs, tokensIn, tokensOut, errMsg); err != nil {
+			// Don't log error if context was cancelled (normal during shutdown)
+			if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+				g.logger.Error("Failed to record model outcome", zap.Error(err))
+			}
 		}
 	})
 }
