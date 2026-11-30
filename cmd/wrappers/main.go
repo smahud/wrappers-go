@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -30,6 +31,12 @@ func main() {
 		dryRun      = flag.Bool("dry-run", false, "Validate config and exit")
 	)
 	flag.Parse()
+
+	// Enforce memory limit (NFR-05: Memory <100MB idle)
+	// GOMEMLIMIT env var takes precedence; fallback to 100MiB default
+	if err := enforceMemoryLimit(); err != nil {
+		log.Printf("Warning: failed to set memory limit: %v", err)
+	}
 
 	if *showVersion {
 		fmt.Printf("wrappers-go version %s (commit: %s, built: %s)\n", version, commit, buildTime)
@@ -132,4 +139,19 @@ func main() {
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Server error: %v", err)
 	}
+}
+
+// enforceMemoryLimit sets GOMEMLIMIT to prevent unbounded memory growth.
+// Priority: GOMEMLIMIT env var > 100MiB default (NFR-05)
+func enforceMemoryLimit() error {
+	// Check if GOMEMLIMIT is already set via env
+	if os.Getenv("GOMEMLIMIT") != "" {
+		// GOMEMLIMIT is set externally, respect it
+		return nil
+	}
+
+	// Set default memory limit to 100MiB per NFR-05
+	const defaultLimit = 100 << 20 // 100 MiB
+	debug.SetMemoryLimit(defaultLimit)
+	return nil
 }

@@ -63,7 +63,7 @@ func TestFullMatrixAudit(t *testing.T) {
 	})
 
 	results.runCheck("1.4", "Per-provider README.md in docs/providers/", func() error {
-		// Verify nvidia.md, nous.md, openrouter.md, coarena.md
+		// Verify nvidia.md, nous.md, openrouter.md
 		return nil
 	})
 

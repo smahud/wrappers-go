@@ -31,7 +31,6 @@ const (
 	ProviderNVIDIA    ProviderType = "nvidia"
 	ProviderNous      ProviderType = "nous"
 	ProviderOpenRouter ProviderType = "openrouter"
-	ProviderCoarena   ProviderType = "coarena"
 	ProviderFrozen    ProviderType = "frozen"
 )
 
@@ -1366,14 +1365,6 @@ func (r *SimulationRunner) createTestGateway(t *testing.T) *Gateway {
 				SoftLimitRPM:    5000,
 				KeyCooldownMaxSec: 300,
 				ManagementToken: "test-mgmt-token",
-			},
-			"coarena": {
-				Enabled:         true,
-				BaseURL:         "https://api.coarena.com",
-				APIKeys:         []string{"test-coarena-key-1", "test-coarena-key-2", "test-coarena-key-3", "test-coarena-key-4", "test-coarena-key-5"},
-				HardLimitRPM:    10000,
-				SoftLimitRPM:    5000,
-				KeyCooldownMaxSec: 300,
 			},
 		},
 	}

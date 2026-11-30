@@ -91,7 +91,7 @@ Berdasarkan WRAPPER_CONTRACT.md §1 dan keadaan source yang di-commit:
 | Provider | Status aktual | Keterangan |
 |----------|---------------|------------|
 | NVIDIA, Nous, OpenRouter | **Active** | Terdaftar di `config.go` provider prefixes |
-| Coarena | **Tidak ada di source** | Referensi Python ada di `/root/wrapper`; untuk mengaktifkan harus membuat `internal/providers/coarena/` dan menambah prefix di `config.go` |
+| Coarena | **DISABLED** | Dihapus per user request; tidak dikompilasi |
 | Blackbox, OpenCode | **Tidak dikompilasi** | Hanya konsep "frozen" dalam kontrak; paketnya tidak ada di repo |
 
 Tidak ada probe live terhadap provider frozen.
@@ -277,7 +277,7 @@ type Provider interface {
 | NVIDIA | `internal/providers/nvidia/nvidia.go` | ✅ Active |
 | Nous | `internal/providers/nous/nous.go` | ✅ Active |
 | OpenRouter | `internal/providers/openrouter/openrouter.go` | ✅ Active |
-| Coarena | `internal/providers/coarena/` | ❌ **TIDAK ADA** di source yang di-commit |
+| Coarena | `internal/providers/coarena/` | ❌ **DISABLED & REMOVED** per user request |
 | Blackbox | `internal/providers/blackbox/` | ❌ Tidak ada (konsep frozen) |
 | OpenCode | `internal/providers/opencode/` | ❌ Tidak ada (konsep frozen) |
 

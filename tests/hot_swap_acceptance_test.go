@@ -39,7 +39,8 @@ NOUS_ENABLED=true
 NOUS_API_KEY=test-key-2
 OPENROUTER_ENABLED=true
 OPENROUTER_API_KEY=test-key-3
-COARENA_ENABLED=false
+BLACKBOX_ENABLED=true
+BLACKBOX_API_KEY=test-key-4
 `
 	if err := os.WriteFile(configFile, []byte(initialConfig), 0644); err != nil {
 		t.Fatalf("Failed to write initial config: %v", err)
@@ -124,7 +125,7 @@ NVIDIA_ENABLED=true
 NVIDIA_API_KEY=test-key-1
 NOUS_ENABLED=true
 NOUS_API_KEY=test-key-2
-COARENA_ENABLED=false
+BLACKBOX_ENABLED=false
 `
 		if err := os.WriteFile(configFile, []byte(newConfig), 0644); err != nil {
 			t.Fatalf("Failed to write config: %v", err)
@@ -132,15 +133,15 @@ COARENA_ENABLED=false
 
 		start := time.Now()
 		for i := 0; i < 50; i++ {
-			if _, ok := gw.Providers()["coarena"]; !ok {
+			if _, ok := gw.Providers()["blackbox"]; !ok {
 				break
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
 		elapsed := time.Since(start)
 
-		if _, ok := gw.Providers()["coarena"]; ok {
-			t.Errorf("Coarena provider not removed after reload")
+		if _, ok := gw.Providers()["blackbox"]; ok {
+			t.Errorf("Blackbox provider not removed after reload")
 		}
 		if elapsed > 5*time.Second {
 			t.Errorf("Reload took %v, exceeds 5s bound", elapsed)

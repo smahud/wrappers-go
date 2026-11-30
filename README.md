@@ -46,12 +46,11 @@
 | **NVIDIA NIM** | Active | chat, responses, messages, rerank, ranking, embeddings, images, engines, events | Full NIM surface |
 | **Nous Research** | Active | chat, responses, messages, embeddings | Requires product/client tags |
 | **OpenRouter** | Active | chat, responses, messages, embeddings, key management | Provisioning API included |
-| **Coarena** | **Disabled** | — | Disabled per user request; Python reference available at `/root/wrapper/wrappers.json` |
 | **Blackbox** | Frozen | Mock only | Do not activate without owner approval |
 | **OpenCode** | Frozen | Mock only | Do not activate without owner approval |
 
 > **Frozen providers** (Blackbox, OpenCode) are explicitly excluded from the active production scope per WRAPPER_CONTRACT.md. They remain in the codebase for reference but must not be read, analyzed, tested, probed, or deployed.
-> **Coarena** is disabled and not compiled into the active provider set. The Python reference implementation remains available for future re-enablement.
+> **Coarena** is DISABLED and removed from implementation per user request.
 
 ### Key Guarantees
 
@@ -507,7 +506,7 @@ curl http://localhost:9900/metrics/prom
 
 | Provider | Python Status | Go Status | Notes |
 |----------|---------------|-----------|-------|
-| Coarena | Active (105KB main.py) | **DISABLED** | Python reference at `/root/wrapper/wrappers.json`; re-enable by implementing `internal/providers/coarena/` |
+| Coarena | Active (105KB main.py) | **DISABLED & REMOVED** | Removed per user request; was available at `/root/wrapper/wrappers.json` |
 
 ---
 

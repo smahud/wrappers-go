@@ -120,10 +120,9 @@ const (
 type ProviderType string
 
 const (
-	ProviderNVIDIA    ProviderType = "nvidia"
-	ProviderNous      ProviderType = "nous"
+	ProviderNVIDIA     ProviderType = "nvidia"
+	ProviderNous       ProviderType = "nous"
 	ProviderOpenRouter ProviderType = "openrouter"
-	ProviderCoarena   ProviderType = "coarena"
 )
 
 // TestGate2_LiveAgentTrafficE2E runs the full matrix of 22 modes × 3 surfaces × 4 providers
@@ -134,7 +133,7 @@ func TestGate2_LiveAgentTrafficE2E(t *testing.T) {
 
 	modes := allStreamingModes()
 	surfaces := []SurfaceType{SurfaceChat, SurfaceResponses, SurfaceMessages}
-	providers := []ProviderType{ProviderNVIDIA, ProviderNous, ProviderOpenRouter, ProviderCoarena}
+	providers := []ProviderType{ProviderNVIDIA, ProviderNous, ProviderOpenRouter}
 
 	totalCombinations := len(modes) * len(surfaces) * len(providers)
 	t.Logf("Gate 2: Live Agent-Traffic E2E - %d combinations (%d modes × %d surfaces × %d providers)",

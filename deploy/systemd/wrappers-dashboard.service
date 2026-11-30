@@ -1,0 +1,42 @@
+[Unit]
+Description=wrappers-go Unified Dashboard
+Documentation=https://github.com/smahud/wrappers-go
+After=network.target
+
+[Service]
+Type=simple
+User=wrappers
+Group=wrappers
+WorkingDirectory=/opt/wrappers-go
+EnvironmentFile=-/etc/wrappers-go/.env
+ExecStart=/opt/wrappers-go/wrappers-dashboard
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+# Resource limits
+MemoryLimit=100M
+CPUQuota=100%
+
+# Read/write paths
+ReadWritePaths=/var/lib/wrappers-go /var/log/wrappers-go
+ReadOnlyPaths=/etc/wrappers-go
+
+[Install]
+WantedBy=multi-user.target

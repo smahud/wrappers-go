@@ -2,421 +2,383 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"flag"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	_ "github.com/mattn/go-sqlite3"
+	"github.com/smahud/wrappers-go/internal/config"
+	"github.com/smahud/wrappers-go/internal/telemetry"
 	"go.uber.org/zap"
 )
 
-// ModelRegistry provides a centralized model catalog on port 9200
+var (
+	version   = "dev"
+	commit    = "unknown"
+	buildTime = "unknown"
+)
+
 type ModelRegistry struct {
-	mu        sync.RWMutex
-	models    map[string]*ModelEntry
-	providers map[string]*ProviderEntry
-	logger    *zap.Logger
-	server    *http.Server
+	db     *sql.DB
+	logger *zap.Logger
 }
 
-type ModelEntry struct {
-	ID           string                 `json:"id"`
-	Object       string                 `json:"object"`
-	Created      int64                  `json:"created"`
-	OwnedBy      string                 `json:"owned_by"`
-	Metadata     map[string]interface{} `json:"metadata,omitempty"`
-	Providers    []string               `json:"providers"`    // Which providers serve this model
-	Capabilities []string               `json:"capabilities"` // chat, responses, messages, embeddings, etc.
-	Qualified    map[string]bool        `json:"qualified"`    // Per-surface qualification
-	UpdatedAt    int64                  `json:"updated_at"`
+func NewModelRegistry(dataDir string, logger *zap.Logger) (*ModelRegistry, error) {
+	dbPath := dataDir + "/model-registry.db"
+	db, err := sql.Open("sqlite3", dbPath+"?_foreign_keys=on")
+	if err != nil {
+		return nil, fmt.Errorf("failed to open database: %w", err)
+	}
+
+	// Create tables
+	schema := `
+	CREATE TABLE IF NOT EXISTS models (
+		id TEXT PRIMARY KEY,
+		canonical_id TEXT UNIQUE NOT NULL,
+		provider TEXT NOT NULL,
+		upstream_id TEXT NOT NULL,
+		object_type TEXT DEFAULT 'model',
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		metadata TEXT,
+		capabilities TEXT,
+		streaming INTEGER DEFAULT 1,
+		endpoints TEXT
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_models_provider ON models(provider);
+	CREATE INDEX IF NOT EXISTS idx_models_canonical ON models(canonical_id);
+
+	CREATE TABLE IF NOT EXISTS call_plans (
+		id TEXT PRIMARY KEY,
+		model_id TEXT NOT NULL,
+		provider TEXT NOT NULL,
+		plan TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		FOREIGN KEY (model_id) REFERENCES models(id)
+	);
+
+	CREATE TABLE IF NOT EXISTS model_outcomes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		provider TEXT NOT NULL,
+		model TEXT NOT NULL,
+		credential_hash TEXT NOT NULL,
+		outcome TEXT NOT NULL,
+		latency_ms INTEGER,
+		tokens_in INTEGER,
+		tokens_out INTEGER,
+		error_message TEXT,
+		created_at INTEGER NOT NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_outcomes_provider_model ON model_outcomes(provider, model);
+	CREATE INDEX IF NOT EXISTS idx_outcomes_created ON model_outcomes(created_at);
+	`
+
+	if _, err := db.Exec(schema); err != nil {
+		return nil, fmt.Errorf("failed to create schema: %w", err)
+	}
+
+	return &ModelRegistry{db: db, logger: logger}, nil
 }
 
-type ProviderEntry struct {
-	Name      string                 `json:"name"`
-	BaseURL   string                 `json:"base_url"`
-	Models    []string               `json:"models"`
-	Status    string                 `json:"status"` // healthy, degraded, down
-	LastProbe int64                  `json:"last_probe"`
-	Metadata  map[string]interface{} `json:"metadata,omitempty"`
+func (r *ModelRegistry) Close() error {
+	return r.db.Close()
 }
 
 func main() {
 	var (
-		port    = flag.Int("port", 9200, "Port to listen on")
-		dataDir = flag.String("data-dir", "/var/lib/wrappers-go/model-registry", "Data directory")
+		showVersion = flag.Bool("version", false, "Show version and exit")
+		configFile  = flag.String("config", "", "Path to .env file (default: .env)")
+		dryRun      = flag.Bool("dry-run", false, "Validate config and exit")
 	)
 	flag.Parse()
 
-	logger, _ := zap.NewProduction()
-	defer logger.Sync()
+	if *showVersion {
+		fmt.Printf("wrappers-model-registry version %s (commit: %s, built: %s)\n", version, commit, buildTime)
+		os.Exit(0)
+	}
 
-	logger.Info("Starting Model Registry", zap.Int("port", *port), zap.String("data_dir", *dataDir))
+	// Load configuration
+	cfg, err := config.Load(*configFile)
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
+	}
 
-	registry := NewModelRegistry(logger, *dataDir)
+	if *dryRun {
+		fmt.Println("Configuration validation passed")
+		os.Exit(0)
+	}
 
-	// Setup Gin router
-	gin.SetMode(gin.ReleaseMode)
-	router := gin.New()
-	router.Use(gin.Recovery())
-	router.Use(requestIDMiddleware())
-	router.Use(processTimeMiddleware())
+	// Initialize telemetry
+	logger := telemetry.NewLogger(cfg.LogLevel)
 
-	registry.setupRoutes(router)
+	logger.Info("Starting wrappers-model-registry",
+		zap.String("version", version),
+		zap.String("commit", commit),
+		zap.String("host", cfg.Host),
+		zap.Int("port", 9200),
+	)
+
+	// Create registry
+	registry, err := NewModelRegistry(cfg.DataDir, logger)
+	if err != nil {
+		log.Fatalf("Failed to create model registry: %v", err)
+	}
+	defer registry.Close()
 
 	// Create HTTP server
-	registry.server = &http.Server{
-		Addr:         fmt.Sprintf(":%d", *port),
+	router := http.NewServeMux()
+
+	// Health endpoint
+	router.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `{"status":"healthy","service":"model-registry","version":"%s"}`, version)
+	})
+
+	// Ready endpoint
+	router.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `{"status":"ready"}`)
+	})
+
+	// Version endpoint
+	router.HandleFunc("/version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `{"version":"%s","commit":"%s","buildTime":"%s"}`, version, commit, buildTime)
+	})
+
+	// Models endpoint
+	router.HandleFunc("/v1/models", func(w http.ResponseWriter, r *http.Request) {
+		models, err := registry.ListModels(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"object": "list",
+			"data":   models,
+		})
+	})
+
+	// Model by ID
+	router.HandleFunc("/v1/models/", func(w http.ResponseWriter, r *http.Request) {
+		modelID := r.URL.Path[len("/v1/models/"):]
+		if modelID == "" {
+			http.Error(w, "model ID required", http.StatusBadRequest)
+			return
+		}
+		model, err := registry.GetModel(r.Context(), modelID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(model)
+	})
+
+	// Capabilities endpoint
+	router.HandleFunc("/v1/capabilities", func(w http.ResponseWriter, r *http.Request) {
+		caps, err := registry.GetCapabilities(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(caps)
+	})
+
+	// Record outcome (internal use by gateways)
+	router.HandleFunc("/v1/outcomes", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var outcome struct {
+			Provider        string `json:"provider"`
+			Model           string `json:"model"`
+			CredentialHash  string `json:"credential_hash"`
+			Outcome         string `json:"outcome"`
+			LatencyMs       int    `json:"latency_ms"`
+			TokensIn        int    `json:"tokens_in"`
+			TokensOut       int    `json:"tokens_out"`
+			ErrorMessage    string `json:"error_message"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&outcome); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := registry.RecordOutcome(r.Context(), outcome.Provider, outcome.Model, outcome.CredentialHash, outcome.Outcome, outcome.LatencyMs, outcome.TokensIn, outcome.TokensOut, outcome.ErrorMessage); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// Model registry uses fixed port 9200 per WRAPPER_CONTRACT.md
+	server := &http.Server{
+		Addr:         fmt.Sprintf("%s:9200", cfg.Host),
 		Handler:      router,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  120 * time.Second,
 	}
 
-	// Start server
+	// Graceful shutdown
 	go func() {
-		logger.Info("Model Registry listening", zap.String("addr", registry.server.Addr))
-		if err := registry.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Fatal("Server error", zap.Error(err))
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+		<-sigCh
+
+		logger.Info("Shutdown signal received, draining...")
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		if err := server.Shutdown(ctx); err != nil {
+			logger.Error("Server shutdown error", zap.Error(err))
 		}
+		logger.Info("Graceful shutdown complete")
 	}()
 
-	// Start background probe
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go registry.probeLoop(ctx)
-
-	// Graceful shutdown
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	<-sigCh
-
-	logger.Info("Shutdown signal received")
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer shutdownCancel()
-
-	if err := registry.server.Shutdown(shutdownCtx); err != nil {
-		logger.Error("Server shutdown error", zap.Error(err))
-	}
-
-	logger.Info("Model Registry stopped")
-}
-
-func NewModelRegistry(logger *zap.Logger, dataDir string) *ModelRegistry {
-	return &ModelRegistry{
-		models:    make(map[string]*ModelEntry),
-		providers: make(map[string]*ProviderEntry),
-		logger:    logger.Named("model-registry"),
+	logger.Info("Model registry server listening", zap.String("addr", server.Addr))
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("Server error: %v", err)
 	}
 }
 
-func (r *ModelRegistry) setupRoutes(router *gin.Engine) {
-	// Health & version
-	router.GET("/health", r.handleHealth)
-	router.GET("/version", r.handleVersion)
+// ModelRegistry methods
+func (r *ModelRegistry) ListModels(ctx context.Context) ([]map[string]interface{}, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, canonical_id, provider, upstream_id, object_type, created_at, updated_at, metadata, capabilities, streaming, endpoints
+		FROM models
+		ORDER BY created_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 
-	// Model catalog
-	router.GET("/v1/models", r.handleListModels)
-	router.GET("/v1/models/:id", r.handleGetModel)
-	router.POST("/v1/models", r.handleRegisterModel)
-	router.DELETE("/v1/models/:id", r.handleDeleteModel)
+	var models []map[string]interface{}
+	for rows.Next() {
+		var id, canonicalID, provider, upstreamID, objectType string
+		var createdAt, updatedAt int64
+		var metadata, capabilities, endpoints sql.NullString
+		var streaming int
 
-	// Provider registry
-	router.GET("/v1/providers", r.handleListProviders)
-	router.GET("/v1/providers/:name", r.handleGetProvider)
-	router.POST("/v1/providers", r.handleRegisterProvider)
-	router.DELETE("/v1/providers/:name", r.handleDeleteProvider)
+		if err := rows.Scan(&id, &canonicalID, &provider, &upstreamID, &objectType, &createdAt, &updatedAt, &metadata, &capabilities, &streaming, &endpoints); err != nil {
+			return nil, err
+		}
 
-	// Capabilities
-	router.GET("/v1/capabilities", r.handleCapabilities)
-	router.GET("/v1/capabilities/:model", r.handleModelCapabilities)
-
-	// Sync endpoint for gateway
-	router.POST("/v1/sync", r.handleSync)
-}
-
-// Handlers
-
-func (r *ModelRegistry) handleHealth(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
-		"status":    "healthy",
-		"service":   "model-registry",
-		"models":    len(r.models),
-		"providers": len(r.providers),
-	})
-}
-
-func (r *ModelRegistry) handleVersion(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
-		"version": "1.0.0",
-		"service": "model-registry",
-	})
-}
-
-func (r *ModelRegistry) handleListModels(c *gin.Context) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	models := make([]*ModelEntry, 0, len(r.models))
-	for _, m := range r.models {
+		m := map[string]interface{}{
+			"id":           id,
+			"canonical_id": canonicalID,
+			"provider":     provider,
+			"upstream_id":  upstreamID,
+			"object":       objectType,
+			"created":      createdAt,
+			"updated_at":   updatedAt,
+			"streaming":    streaming == 1,
+		}
+		if metadata.Valid {
+			var meta map[string]interface{}
+			json.Unmarshal([]byte(metadata.String), &meta)
+			m["metadata"] = meta
+		}
+		if capabilities.Valid {
+			var caps []string
+			json.Unmarshal([]byte(capabilities.String), &caps)
+			m["capabilities"] = caps
+		}
+		if endpoints.Valid {
+			var eps []string
+			json.Unmarshal([]byte(endpoints.String), &eps)
+			m["endpoints"] = eps
+		}
 		models = append(models, m)
 	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"object": "list",
-		"data":   models,
-	})
+	return models, rows.Err()
 }
 
-func (r *ModelRegistry) handleGetModel(c *gin.Context) {
-	id := c.Param("id")
+func (r *ModelRegistry) GetModel(ctx context.Context, modelID string) (map[string]interface{}, error) {
+	var id, canonicalID, provider, upstreamID, objectType string
+	var createdAt, updatedAt int64
+	var metadata, capabilities, endpoints sql.NullString
+	var streaming int
 
-	r.mu.RLock()
-	model, ok := r.models[id]
-	r.mu.RUnlock()
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id, canonical_id, provider, upstream_id, object_type, created_at, updated_at, metadata, capabilities, streaming, endpoints
+		FROM models WHERE id = ? OR canonical_id = ?
+	`, modelID, modelID).Scan(&id, &canonicalID, &provider, &upstreamID, &objectType, &createdAt, &updatedAt, &metadata, &capabilities, &streaming, &endpoints)
 
-	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "model not found"})
-		return
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("model not found")
+	}
+	if err != nil {
+		return nil, err
 	}
 
-	c.JSON(http.StatusOK, model)
+	m := map[string]interface{}{
+		"id":           id,
+		"canonical_id": canonicalID,
+		"provider":     provider,
+		"upstream_id":  upstreamID,
+		"object":       objectType,
+		"created":      createdAt,
+		"updated_at":   updatedAt,
+		"streaming":    streaming == 1,
+	}
+	if metadata.Valid {
+		var meta map[string]interface{}
+		json.Unmarshal([]byte(metadata.String), &meta)
+		m["metadata"] = meta
+	}
+	if capabilities.Valid {
+		var caps []string
+		json.Unmarshal([]byte(capabilities.String), &caps)
+		m["capabilities"] = caps
+	}
+	if endpoints.Valid {
+		var eps []string
+		json.Unmarshal([]byte(endpoints.String), &eps)
+		m["endpoints"] = eps
+	}
+	return m, nil
 }
 
-func (r *ModelRegistry) handleRegisterModel(c *gin.Context) {
-	var req ModelEntry
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+func (r *ModelRegistry) GetCapabilities(ctx context.Context) (map[string]interface{}, error) {
+	models, err := r.ListModels(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	if req.ID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "model id required"})
-		return
+	byProvider := make(map[string][]map[string]interface{})
+	for _, m := range models {
+		provider := m["provider"].(string)
+		byProvider[provider] = append(byProvider[provider], m)
 	}
 
-	req.Created = time.Now().Unix()
-	req.UpdatedAt = time.Now().Unix()
-	if req.Object == "" {
-		req.Object = "model"
-	}
-
-	r.mu.Lock()
-	r.models[req.ID] = &req
-	r.mu.Unlock()
-
-	r.logger.Info("Model registered", zap.String("id", req.ID), zap.Strings("providers", req.Providers))
-	c.JSON(http.StatusCreated, req)
+	return map[string]interface{}{
+		"providers": byProvider,
+		"total":     len(models),
+	}, nil
 }
 
-func (r *ModelRegistry) handleDeleteModel(c *gin.Context) {
-	id := c.Param("id")
-
-	r.mu.Lock()
-	delete(r.models, id)
-	r.mu.Unlock()
-
-	c.Status(http.StatusNoContent)
-}
-
-func (r *ModelRegistry) handleListProviders(c *gin.Context) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	providers := make([]*ProviderEntry, 0, len(r.providers))
-	for _, p := range r.providers {
-		providers = append(providers, p)
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"object": "list",
-		"data":   providers,
-	})
-}
-
-func (r *ModelRegistry) handleGetProvider(c *gin.Context) {
-	name := c.Param("name")
-
-	r.mu.RLock()
-	provider, ok := r.providers[name]
-	r.mu.RUnlock()
-
-	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "provider not found"})
-		return
-	}
-
-	c.JSON(http.StatusOK, provider)
-}
-
-func (r *ModelRegistry) handleRegisterProvider(c *gin.Context) {
-	var req ProviderEntry
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	if req.Name == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "provider name required"})
-		return
-	}
-
-	req.LastProbe = time.Now().Unix()
-	if req.Status == "" {
-		req.Status = "healthy"
-	}
-
-	r.mu.Lock()
-	r.providers[req.Name] = &req
-	r.mu.Unlock()
-
-	r.logger.Info("Provider registered", zap.String("name", req.Name), zap.Int("models", len(req.Models)))
-	c.JSON(http.StatusCreated, req)
-}
-
-func (r *ModelRegistry) handleDeleteProvider(c *gin.Context) {
-	name := c.Param("name")
-
-	r.mu.Lock()
-	delete(r.providers, name)
-	r.mu.Unlock()
-
-	c.Status(http.StatusNoContent)
-}
-
-func (r *ModelRegistry) handleCapabilities(c *gin.Context) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	capabilities := make(map[string]interface{})
-	for id, model := range r.models {
-		capabilities[id] = map[string]interface{}{
-			"providers":    model.Providers,
-			"capabilities": model.Capabilities,
-			"qualified":    model.Qualified,
-		}
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"object": "capabilities",
-		"data":   capabilities,
-	})
-}
-
-func (r *ModelRegistry) handleModelCapabilities(c *gin.Context) {
-	id := c.Param("model")
-
-	r.mu.RLock()
-	model, ok := r.models[id]
-	r.mu.RUnlock()
-
-	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "model not found"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"model":        id,
-		"providers":    model.Providers,
-		"capabilities": model.Capabilities,
-		"qualified":    model.Qualified,
-	})
-}
-
-func (r *ModelRegistry) handleSync(c *gin.Context) {
-	var req struct {
-		Models    []*ModelEntry    `json:"models"`
-		Providers []*ProviderEntry `json:"providers"`
-	}
-
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	r.mu.Lock()
-	for _, m := range req.Models {
-		m.UpdatedAt = time.Now().Unix()
-		r.models[m.ID] = m
-	}
-	for _, p := range req.Providers {
-		p.LastProbe = time.Now().Unix()
-		r.providers[p.Name] = p
-	}
-	r.mu.Unlock()
-
-	c.JSON(http.StatusOK, gin.H{
-		"synced_models":    len(req.Models),
-		"synced_providers": len(req.Providers),
-	})
-}
-
-func (r *ModelRegistry) probeLoop(ctx context.Context) {
-	ticker := time.NewTicker(60 * time.Second)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			r.probeProviders()
-		}
-	}
-}
-
-func (r *ModelRegistry) probeProviders() {
-	r.mu.RLock()
-	providers := make([]*ProviderEntry, 0, len(r.providers))
-	for _, p := range r.providers {
-		providers = append(providers, p)
-	}
-	r.mu.RUnlock()
-
-	for _, p := range providers {
-		// Probe provider health
-		client := &http.Client{Timeout: 10 * time.Second}
-		resp, err := client.Get(p.BaseURL + "/health")
-		status := "healthy"
-		if err != nil || resp == nil || resp.StatusCode >= 500 {
-			status = "down"
-		} else if resp.StatusCode >= 400 {
-			status = "degraded"
-		}
-		if resp != nil {
-			resp.Body.Close()
-		}
-
-		r.mu.Lock()
-		if provider, ok := r.providers[p.Name]; ok {
-			provider.Status = status
-			provider.LastProbe = time.Now().Unix()
-		}
-		r.mu.Unlock()
-	}
-}
-
-// Middleware
-
-func requestIDMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		requestID := c.GetHeader("X-Request-ID")
-		if requestID == "" {
-			requestID = fmt.Sprintf("req-%d", time.Now().UnixNano())
-		}
-		c.Header("X-Request-ID", requestID)
-		c.Next()
-	}
-}
-
-func processTimeMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		start := time.Now()
-		c.Next()
-		c.Header("X-Process-Time", fmt.Sprintf("%d", time.Since(start).Microseconds()))
-	}
+func (r *ModelRegistry) RecordOutcome(ctx context.Context, provider, model, credentialHash, outcome string, latencyMs, tokensIn, tokensOut int, errorMessage string) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO model_outcomes (provider, model, credential_hash, outcome, latency_ms, tokens_in, tokens_out, error_message, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, provider, model, credentialHash, outcome, latencyMs, tokensIn, tokensOut, errorMessage, time.Now().Unix())
+	return err
 }

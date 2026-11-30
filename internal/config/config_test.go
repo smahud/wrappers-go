@@ -160,11 +160,6 @@ OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 OPENROUTER_API_KEY_1=or-key-1
 OPENROUTER_MANAGEMENT_TOKEN=or-mgmt-token
 
-COARENA_ENABLED=false
-COARENA_BASE_URL=https://api.coarena.ai/v1
-COARENA_API_KEY_1=coarena-key-1
-COARENA_CONCURRENCY_LIMIT=10
-
 BLACKBOX_ENABLED=true
 BLACKBOX_BASE_URL=https://api.blackbox.ai/v1
 BLACKBOX_API_KEY_1=blackbox-key-1
@@ -231,12 +226,6 @@ BLACKBOX_API_KEY_1=blackbox-key-1
 	}
 	if openrouter.ManagementToken != "or-mgmt-token" {
 		t.Errorf("OpenRouter ManagementToken: expected or-mgmt-token, got %s", openrouter.ManagementToken)
-	}
-
-	// Coarena (disabled)
-	coarena := cfg.GetProvider("coarena")
-	if coarena != nil && coarena.Enabled {
-		t.Error("Coarena should be disabled")
 	}
 
 	// Blackbox (enabled in test env)

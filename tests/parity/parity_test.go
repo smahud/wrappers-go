@@ -31,7 +31,6 @@ func TestParity_R04_NoLoopVariableShadowsFunctionParameter(t *testing.T) {
 		"internal/providers/nvidia",
 		"internal/providers/nous",
 		"internal/providers/openrouter",
-		"internal/providers/coarena",
 	}
 
 	for _, pkg := range packages {
@@ -89,7 +88,6 @@ func TestParity_R08_NoUnguardedChoicesIndexing(t *testing.T) {
 		"internal/providers/nvidia",
 		"internal/providers/nous",
 		"internal/providers/openrouter",
-		"internal/providers/coarena",
 		"internal/compatibility",
 		"internal/gateway",
 	}
@@ -146,7 +144,6 @@ func TestParity_AllWrappersUseSentinelHeartbeatNotWaitFor(t *testing.T) {
 		"internal/providers/nvidia",
 		"internal/providers/nous",
 		"internal/providers/openrouter",
-		"internal/providers/coarena",
 	}
 
 	for _, dir := range providerDirs {
@@ -203,7 +200,6 @@ func TestParity_NoWrapperShadowsSharedCooldownHelper(t *testing.T) {
 		"internal/providers/nvidia",
 		"internal/providers/nous",
 		"internal/providers/openrouter",
-		"internal/providers/coarena",
 	}
 
 	// Check if common package exists
