@@ -41,3 +41,12 @@ README.md.new
 *.fixed
 fix_*.py
 *.log
+
+# ============================================================
+# core v2 (WP00)
+# ============================================================
+/bin/
+/dist/
+coverage.out
+*.prof
+# _legacy/ is tracked (deleted by WP25); only secrets inside it stay ignored by the rules above
