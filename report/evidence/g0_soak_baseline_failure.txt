@@ -1,0 +1,45 @@
+
+Overall Latency (ms):
+  p50:  5001
+  p95:  5011
+  p99:  5046
+  max:  30001
+
+Gateway-Added Latency (ms):
+  p50:  5001
+  p95:  5008
+  p99:  5037
+
+Per-Endpoint Metrics:
+  /v1/chat/completions: req=1256 err=731 (58.20%) p50=5001ms p95=5005ms p99=5043ms
+  /v1/responses: req=908 err=444 (48.90%) p50=5001ms p95=5005ms p99=5029ms
+  /v1/messages: req=685 err=333 (48.61%) p50=5001ms p95=5006ms p99=5029ms
+  /v1/embeddings: req=283 err=141 (49.82%) p50=5001ms p95=5041ms p99=5047ms
+
+Error Breakdown:
+  other: 717
+  timeout: 863
+  cancellation: 69
+
+Resource Trends:
+  Goroutines: 93 -> 4 (delta: -89)
+  Heap In-use: 5.73 -> 9.62 MB (delta: +3.90 MB)
+  File Descriptors: 26 -> 8 (delta: -18)
+  GC Count: 11 -> 50 (delta: 39)
+  GC Pause Total: 1.28 -> 20.29 ms
+
+Concurrent Streams:
+  Max: 0
+  Final: 0
+
+Discovery Calls (should be minimal on cached path): 0
+============================================================
+    soak_test.go:83: Success rate 47.35% is below minimum 85.00%
+    soak_test.go:94: Gateway-added latency p99 5037ms exceeds 100ms
+    soak_test.go:136: Max concurrent streams: 0
+    soak_test.go:139: Timeouts: 863, Cancellations: 69
+    soak_test.go:143: Soak test completed without panic
+--- FAIL: TestSoak (309.01s)
+FAIL
+FAIL	github.com/smahud/wrappers-go/tests/soak	309.044s
+FAIL

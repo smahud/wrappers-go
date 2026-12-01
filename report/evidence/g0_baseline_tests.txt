@@ -1,0 +1,6 @@
+# G0 baseline (branch release/parity-20261201 from main 4d45b0b), 2026-12-01
+go build ./...  -> OK
+go vet ./...    -> OK
+gofmt -l        -> many files unformatted
+go test ./...   -> FAIL: internal/gateway TestSimulation_ModelQualification; tests/soak TestSoak (300s timeout)
+toolchain: go1.19.8 linux/amd64, 16 CPU, 9GB RAM

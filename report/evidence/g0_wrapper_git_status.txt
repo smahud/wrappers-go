@@ -1,0 +1,10 @@
+ M nvidia-python/src/anthropic_compat.py
+ M nvidia-python/src/main.py
+ M opencode/.env.example
+ M opencode/README.md
+ M opencode/pyproject.toml
+ M opencode/src/main.py
+ M opencode/systemd/wrapper-opencode.service
+?? nvidia-python/tests/test_anthropic_cache_control.py
+?? opencode/.env.save
+?? opencode/cred/
