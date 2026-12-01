@@ -1,0 +1,3421 @@
+{
+"id": "HOT-005,HOT-006,HOT-009,HOT-027,CONTRACT-038",
+"source": "recorded from a verbatim transcription of common/env_reload.py parse_env_file/_hash and Python int()/float(); the reference tree itself was only read",
+"parse": [
+{
+"in": "A=1\nA=2\n",
+"want": {
+"A": "2"
+},
+"fingerprint": "ef3c37fecb0bc12784cfbe0bf114e9966f0862a31a558b69f968d7c114624d8b"
+},
+{
+"in": "A=b=c\n",
+"want": {
+"A": "b=c"
+},
+"fingerprint": "02cd75ea96e4a6d2297c6823e7e9793b558a7068930171335b9118776c1a0b11"
+},
+{
+"in": "A=\"abc\nB='x\n",
+"want": {
+"A": "\"abc",
+"B": "'x"
+},
+"fingerprint": "f2ec7a72b60dcee005aad99241117c2bc7f4c88641eb96b3a76795b62e573c34"
+},
+{
+"in": "EXPORT x=1\n",
+"want": {
+"x": "1"
+},
+"fingerprint": "7b99b5db04d1127dee2bdb1aba42dcdc14f38975362df681a8d000fc6f157286"
+},
+{
+"in": "exportX=1\nexport\n",
+"want": {
+"exportX": "1"
+},
+"fingerprint": "44132ce54418b6b0f3359a60023c0d9a56d7580acfb706159a45a1e473ddf565"
+},
+{
+"in": "A=a#b\nB=a #b\n",
+"want": {
+"A": "a#b",
+"B": "a"
+},
+"fingerprint": "9bd8853a8391e051ae6a2cd89a892bcafd3862770a3ba9d321ed82b35578361d"
+},
+{
+"in": "A=\"a #b\"\n",
+"want": {
+"A": "a #b"
+},
+"fingerprint": "848b54a7859ddb17855c643df095a3d02f2dc5158bb485447688f31cf13a76df"
+},
+{
+"in": "A=\"\"\nB=''\n",
+"want": {
+"A": "",
+"B": ""
+},
+"fingerprint": "7590e90d6f6a63fded556f3895005201758d654c7f3f20a344be12941cd7f5bc"
+},
+{
+"in": "A='\nB=\"\n",
+"want": {
+"A": "'",
+"B": "\""
+},
+"fingerprint": "c6b63214f6bb880046bd8d68bc00d28ed671387b121262a87bf808a5807774c1"
+},
+{
+"in": "\ufeffA=1\n",
+"want": {
+"\ufeffA": "1"
+},
+"fingerprint": "b178f42ec635e9aafe5affc500652f3418f4103776d69cf45ade1e16916e517c"
+},
+{
+"in": "A=1\r\nB=2\rC=3\n",
+"want": {
+"A": "1",
+"B": "2",
+"C": "3"
+},
+"fingerprint": "005d0f3503a887e8e19e2ef5c3c7cfe5a95651bd01054c5a0253087341fe8bec"
+},
+{
+"in": "A=\u00e9\ud83d\ude00\n",
+"want": {
+"A": "\u00e9\ud83d\ude00"
+},
+"fingerprint": "4e4da6366332a21333280992c0c44fed41b55ef4c506614b0649947401816a9d"
+},
+{
+"in": "  export\tA=1\n",
+"want": {
+"export\tA": "1"
+},
+"fingerprint": "330222ef82a7792aced849a0c330824b332430567d813533a5b752a3589f9dc2"
+},
+{
+"in": "A= # c\n",
+"want": {
+"A": "# c"
+},
+"fingerprint": "631c561cdf77377d240d4d789f120a6a8353bffaa076a63f92594db6b2703ba5"
+},
+{
+"in": "A=v # c # d\n",
+"want": {
+"A": "v"
+},
+"fingerprint": "9215c5676f460331035142751f8117127d120347156795a788cb4ce875ac70d2"
+},
+{
+"in": "A='x' # c\n",
+"want": {
+"A": "'x'"
+},
+"fingerprint": "5f4196f793551b10fb7df23002a8913a58843ab6e4b43260c69bf9c2be9c6d62"
+},
+{
+"in": "A=\"x\"y\"\n",
+"want": {
+"A": "x\"y"
+},
+"fingerprint": "15c3d4c59dbb0cebc5ef62ff1706e52d95e7504dce2b0a2d56fc046fe0e6727c"
+},
+{
+"in": "= \n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " =v\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#=1\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "A =  b  \n",
+"want": {
+"A": "b"
+},
+"fingerprint": "850aefb1c999dc6b043626dc340dbe5b11db8f5fbc866d75b9a0e4205194401b"
+},
+{
+"in": "A\u001c=1\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "x\u0085y=1\nz=2\u0085\n",
+"want": {
+"y": "1",
+"z": "2"
+},
+"fingerprint": "b2a78507adc6d91be672cad46c0ee5b29c4d793108fca810d3647916337a1fb3"
+},
+{
+"in": "\n #Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'==Export  ",
+"want": {
+"'": "=Export"
+},
+"fingerprint": "0cf6c8615469db1db527b36a64e88e5bfac9d8b0395c1c40b05b83a0d9cc53a6"
+},
+{
+"in": "\fkey$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\" \u000b'\u001c\r\n\u00e9$ \ufeff\u00a0\\B\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\"\ud83d\ude00key\u00e9\u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000b  \t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeff\u3000\f",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9\"EXPORT \ufeff\"\r\u00e9\u65e5\u672cExport  #\u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "keyExport  \f\t=\fexport \u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\fv",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\t\\\n\r\n\\EXPORT \\\n\r\n ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT \t  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "==\f\u001cv  \u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\"\n =\u2028=  \u000bkey\\\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "vkey\ud83d\ude00export \ud83d\ude00\n\n\u00e9\u00a0",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\n\ufeff\f#\u0085\u2028=Export  \u00a0key\r\nB\u2028\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000 #\r\n\r\n  KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=export \u65e5\u672c \u001c\u001c\r\nv\u3000\r\u65e5\u672c\\\u3000$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00#=A\t\ufeffA\u0085  \r\t\"\u65e5\u672c",
+"want": {
+"\ud83d\ude00#": "A\t\ufeffA"
+},
+"fingerprint": "ddacc99471c0e8a544a87942de054e13dd352bbbc5860096f08a84b3da926cb7"
+},
+{
+"in": "\u001c\u3000\n\u00a0\"#\t\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\f$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000v  \ufeffexport \u000b #\f\u0085\u00a0",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Akey\u00a0\"export \t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c #=",
+"want": {
+"\u65e5\u672c #": ""
+},
+"fingerprint": "33596ac7e40c01fac8698f60e6b5024c55f98b4409a0a1b946a306073b308030"
+},
+{
+"in": "\u000b\u000b\n\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "='\u2028'\\\u000bKEY_1==keyKEY_1export ",
+"want": {
+"KEY_1": "=keyKEY_1export"
+},
+"fingerprint": "92b2041badf37a8b6b9c84689f90ce919e800aaf52aaf627dc675ac1ae100606"
+},
+{
+"in": " ##\u0085\n\r\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B\r\n\r\"#\u001c\r #EXPORT \r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=export Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\u3000\u000b\r\nAv\ufeff\u00e9\f\r\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\ufeff\ufeffKEY_1\ud83d\ude00\u00e9\u00e9$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r #KEY_1  #\f\"\u00a0\"\ufeff\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\t\u00e9v\"\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B\u00a0\u001c\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeffEXPORT #\"##  \u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export export  #\f \nKEY_1\\\"A#\r$\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n  #  '\tv",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B\u00a0A\u65e5\u672c\n#\u0085\r\n\n\u00e9 ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0\"\u3000\\=key=EXPORT \\ ",
+"want": {
+"\"\u3000\\": "key=EXPORT \\"
+},
+"fingerprint": "8e6f7abf9871d0620ded860052b12c4e53d1ba70a0b34908f6f4f4e49d617fa1"
+},
+{
+"in": "\u00e9\u001c \u2028#\n\u3000keyExport  \u000b\r\r\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1=A\r\n\"\\\u65e5\u672c\u00e9\u00a0B\u00e9",
+"want": {
+"KEY_1": "A"
+},
+"fingerprint": "a66b971ea583aafb0ea9ce0caf4d829f56a3dc48aa3f5aa4feada546614f57c2"
+},
+{
+"in": "'B\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\n=\u65e5\u672c\u00e9\u2028 Av",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\u3000    ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\u3000\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028\r\n$ ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\ufeff\u00a0\u2028#\n$A",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "v\u001c\"v\u000b\u0085\t$=\tEXPORT \f\t",
+"want": {
+"$": "EXPORT"
+},
+"fingerprint": "ead7dfca6c6662c71f3333991694a4024724b42834be7c8a937c137469410815"
+},
+{
+"in": "A\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeff\\\u2028'\u3000\ud83d\ude00",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \ufeff  #  \u00a0\u3000\u3000v\\\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c\u0085\ufeffA\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c\u000b==\\\rexport \t\u001cB\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=\u0085v\u00e9\u00e9EXPORT \u00e9\\\ufeff\ufeff\nv\u00a0\u00a0",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\"=Export   export 'export   BvKEY_1\f",
+"want": {
+"\ud83d\ude00\"": "Export   export 'export   BvKEY_1"
+},
+"fingerprint": "65fabfefa874f7f7efbb70de699cdf68098a4fc6b3abd53f0d974be2ce41234c"
+},
+{
+"in": "\ud83d\ude00 '\u001c\nAexport '\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r \\vExport  \f ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0B\"key\u3000\u65e5\u672cA'",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001cexport '#\ud83d\ude00",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1=\u0085KEY_1\ufeff",
+"want": {
+"KEY_1": ""
+},
+"fingerprint": "080a655ea9b3e6e1fdb7d927bb41a1f3cbb5736927fb16cd0147ea3494f290e1"
+},
+{
+"in": "\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0  \u001c\ud83d\ude00KEY_1\u000b\"\u000b\u001c\"\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\r\n##=export \u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$EXPORT vkey\u3000\u3000\rKEY_1\\ #key=\u2028",
+"want": {
+"KEY_1\\ #key": ""
+},
+"fingerprint": "c9a0605d7d19f04cb5fcecf8bf49cf59ddaae89c471ed1a26fd3581d9ab379b5"
+},
+{
+"in": "'EXPORT $\t#key\t\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " #key\ud83d\ude00export ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key\u3000\u001c ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=BA",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#KEY_1  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001c# #EXPORT \u00a0\u00e9\u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\nexport =A\u65e5\u672cv\u00e9Export  \u2028\u2028 #\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export \u00a0\u000b\t=\n$Export  key\texport \u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\r\n\u2028#\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \"EXPORT BB# #$\u65e5\u672cExport  \\\u001c #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9\u001c  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key\u001cvEXPORT \n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\tv\r=key  \u2028  \u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\f\u0085\u3000$=key$\n=EXPORT ",
+"want": {
+"$": "key$"
+},
+"fingerprint": "1aefe2d22dcc6d6b39d7057e3789f17bd128fa856a69f9e1ba22b118c5d21aaf"
+},
+{
+"in": "\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'  \u3000=Export   \r\n'\t\u00e9",
+"want": {
+"'": "Export"
+},
+"fingerprint": "5502362b6e93c52c34192df7c06a517066948f83e2178c87c7679fcef476573b"
+},
+{
+"in": "Av\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  #\u00e9key\"\"' #\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\"\u000bEXPORT \\KEY_1B\r\n\"\\\ud83d\ude00",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  \u00a0\u000bkey",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9Export  \r=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1\tKEY_1EXPORT \t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9\n'",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeffkey\u65e5\u672cEXPORT \u3000\u2028\u3000=\f",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#v\nKEY_1v\u00e9\n\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT '\\\u00e9\u0085  #\rEXPORT Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u0085=\nEXPORT \f\u001cEXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\t'export \"\u00a0  \u0085$\ufeff\f\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  KEY_1\u00e9 #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n\u2028\u00e9EXPORT =\ud83d\ude00Export  \u00a0Export  \u00e9 \n\u3000",
+"want": {
+"\u00e9EXPORT": "\ud83d\ude00Export  \u00a0Export  \u00e9"
+},
+"fingerprint": "7f11a872b268144b1726884a53d25c1bd26f741844d282487c3201cf66ec54bb"
+},
+{
+"in": "\ud83d\ude00\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\f\fKEY_1\u001ckey=",
+"want": {
+"key": ""
+},
+"fingerprint": "30428a3206c817f42e49331138ba5d36e2a29124876f75fad011f4c1f5b94661"
+},
+{
+"in": "key",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT #\r\nEXPORT \u00e9\r\n=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\u0085\u2028A\nkey\u0085\u3000\ud83d\ude00KEY_1Export    #KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001c\ud83d\ude00=\ufeff  BKEY_1\u2028\r\n\n",
+"want": {
+"\ud83d\ude00": "\ufeff  BKEY_1"
+},
+"fingerprint": "fe0b509bff2088f75c0e0182ae99d6990b07584756b826cc9ef8d8018e9782af"
+},
+{
+"in": "\u001ckey=EXPORT \u00e9 #\f",
+"want": {
+"key": "EXPORT \u00e9"
+},
+"fingerprint": "67c020a57b33338b8879453b24566618d32558869d88f78a7da33a4faf0384ab"
+},
+{
+"in": "  A",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeff\u2028\ud83d\ude00=A\t\u000bkey\u00a0\u00a0\ud83d\ude00EXPORT v\ufeff",
+"want": {
+"\ud83d\ude00": "A"
+},
+"fingerprint": "ec3eae38805557fc0d66d0abe1cb53e5e7036d6cd3a20ffb42c07e9e5945062c"
+},
+{
+"in": "  \u001c  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c=\u000b\u00a0EXPORT v\"# ",
+"want": {
+"\u65e5\u672c": ""
+},
+"fingerprint": "e2bfc5c6ae5b9aeaa8c9f5aa7e23675f51dd524129838b8493785ec4bf83a0d0"
+},
+{
+"in": "\u00e9=\f\u2028",
+"want": {
+"\u00e9": ""
+},
+"fingerprint": "83d7b08806c470f3b98d9f380bc4a2957b0e7c609c07c4f312ece2d138bda02a"
+},
+{
+"in": "'\n\u00e9\t\f\u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1\ufeff\u65e5\u672c\u0085=KEY_1'export key\u001c\f ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\tKEY_1B\"'\u001c\n#\t\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n\u65e5\u672cvkey\f\u00e9#$EXPORT #  Akey",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\r\n\n==export $\n=\ud83d\ude00\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "v\ud83d\ude00A\u0085\\=\u3000'=\r\nEXPORT \t\r ",
+"want": {
+"\\": "'="
+},
+"fingerprint": "d894db4ceae2ac2cb8ab4f855d0b7fc957892a6f37722f2b910b3c076f041e5f"
+},
+{
+"in": "\u000b \f\u2028\tkey\u00e9A\u00e9\f=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeff\f\r\u0085Aexport export  \t\u00a0",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=\r#'\r\n$B B\u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028\u2028Bkey=\\#\u00e9\n\u2028",
+"want": {
+"Bkey": "\\#\u00e9"
+},
+"fingerprint": "313bad1bdbd4cbc283cb7670a41bfd9dc5dbc0bcd5777d79d4010711e7a3e6cd"
+},
+{
+"in": "\u00e9KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\ \ufeff\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00EXPORT =export \ud83d\ude00\u65e5\u672c\u001c  Export  ==",
+"want": {
+"\ud83d\ude00EXPORT": "export \ud83d\ude00\u65e5\u672c"
+},
+"fingerprint": "c6fe7c207cfc34594be6abc859cb430491cdd3015e488329b9c330e760be1be5"
+},
+{
+"in": "keyA\u3000Bexport \u2028vKEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000b\"\u001c#\u0085B\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  '\ud83d\ude00\\\u00a0\r\n=#B#  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$==\t  Export  Export  \u000b\u000bKEY_1",
+"want": {
+"$": "=\t  Export  Export"
+},
+"fingerprint": "102dd06949fd33a62b838bf12a41c4ed4c83ec023c470c13b04bf6dbe2605263"
+},
+{
+"in": "\u00a0 #=key\u0085keyv\u000b\"Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\nKEY_1\"\ud83d\ude00\tB\ud83d\ude00=A'",
+"want": {
+"KEY_1\"\ud83d\ude00\tB\ud83d\ude00": "A'"
+},
+"fingerprint": "95add3d1d9fb2bf6d202bdae81f394ec3f88e81d442deb3544d0a453dec83198"
+},
+{
+"in": "\r\n\u3000\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT \ufeff\u001cB\r\n\r\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT \rkey\u0085#\\Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "' \u00a0\u000b\u2028\u00a0\r\\\ufeff\"export =\ud83d\ude00\u3000",
+"want": {
+"\\\ufeff\"export": "\ud83d\ude00"
+},
+"fingerprint": "9c65262813adc1deb3481ed9c58d610f1755c2c4d79a347fc5d844da408bc99c"
+},
+{
+"in": "\u2028\u00e9A",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$\u3000\t\ufeff\u00a0\u000b#",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\t\u00e9\f \r\nKEY_1  $",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export \u000b\t\u00a0\r\nkey",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " #\n\u3000   #\u0085\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\fKEY_1key\r\n\u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=\u0085KEY_1\u65e5\u672c\ud83d\ude00\u65e5\u672c\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=\r\nB",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\ud83d\ude00\n \u65e5\u672ckey\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "vExport  key  \"=\r\n#=v  v",
+"want": {
+"vExport  key  \"": ""
+},
+"fingerprint": "f037b0da268e552ec1932a9e1372d49a19519f7f96a5683e001e76060073cfcf"
+},
+{
+"in": "'$keyv\r     #$\u001cExport  A\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c #\ufeffEXPORT \u00a0\u00e9B",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1\u001c\u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "vA\ud83d\ude00 EXPORT EXPORT \u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " #\r\n\u00e9export \f\"\u65e5\u672cEXPORT \u2028export B\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028 \u3000\ud83d\ude00\n #\u00a0  A",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$EXPORT \u00a0\u2028\u65e5\u672c\u00a0key\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\u0085 ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\t  Export  \u00e9EXPORT \u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001cExport  A\"\u2028\n\u2028\n\u001cKEY_1EXPORT \\\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key\ufeffBEXPORT \n  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\n$$B\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B ##Export  \t\r=KEY_1\u00a0export \u3000   ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B\f\u00e9\u001c\u00e9=\n\" #\u000b ",
+"want": {
+"\u00e9": ""
+},
+"fingerprint": "83d7b08806c470f3b98d9f380bc4a2957b0e7c609c07c4f312ece2d138bda02a"
+},
+{
+"in": "\f$ #\u00e9\\ #  \rA",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n\r\n #  key\u65e5\u672c\u3000\r\n='$v",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'\\#$\fkeyAv=\u001c\ufeffexport \t",
+"want": {
+"keyAv": ""
+},
+"fingerprint": "434faf66083e04ab5df4c4b55840c0adc286008fbd2b447a5b85e0984a63b544"
+},
+{
+"in": "\r\n\u00e9$  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT \u3000B",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#EXPORT \u3000=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'\nA\u001c#\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " \fkey\n\u00a0export ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9\ufeff\u000bB",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "v ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000b\ud83d\ude00$\ufeff= # \u65e5\u672c\ud83d\ude00\u00a0#B",
+"want": {
+"\ud83d\ude00$\ufeff": "# \u65e5\u672c\ud83d\ude00\u00a0#B"
+},
+"fingerprint": "69559d850475b37fe54e2ba9bc3e8d00f015835c59ac6db63be7f4774fab4af3"
+},
+{
+"in": "v\u000b \r\u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\n\nv #key\u2028=\r\n\ufeff\u001c #$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  '\r#\t=\u65e5\u672c  $",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'\ud83d\ude00'$EXPORT \u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$EXPORT \r\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\u00e9#\u0085\u3000export ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " #\u0085#\u00a0 key\"\t$\tB$\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\t\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  \n\n\ud83d\ude00  \r\u001c  \u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \ufeff=\ufeff\t\u3000key\\\ud83d\ude00 #\t#",
+"want": {
+"\ufeff": "\ufeff\t\u3000key\\\ud83d\ude00"
+},
+"fingerprint": "9794812add0b3da82a0a99a09750ee398f29f61486596aefed28ef37ff4e596b"
+},
+{
+"in": "EXPORT \f\ufeff$\u0085\f\ud83d\ude00#\f\u001cExport  \t\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "keyKEY_1\u00e9\r\n\r\n\n\u65e5\u672c  \ufeff\n\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeff #v\t  AExport  $=vEXPORT \f=Export  ",
+"want": {
+"\ufeff #v\t  AExport  $": "vEXPORT"
+},
+"fingerprint": "bb2a8573e139640d664e9bafdbaf3109ce9de5dfb5d977287868b77758bfa63a"
+},
+{
+"in": "\ud83d\ude00\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export \r\nB\t\u65e5\u672cEXPORT \u65e5\u672c\\\\\u00e9= KEY_1Export  ",
+"want": {
+"B\t\u65e5\u672cEXPORT \u65e5\u672c\\\\\u00e9": "KEY_1Export"
+},
+"fingerprint": "356b39a08a9faa8063e67730d9ea5354c36074fbf56bba492d2b4465bd305b08"
+},
+{
+"in": "\u0085\ud83d\ude00A",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\nA\f\ufeffexport KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\nExport  =\ud83d\ude00Export  \u00e9\ufeff\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=$=\u000b #\u00a0\u3000\u2028\u001c\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "v\u0085\r=\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B$\u0085\f  export \ud83d\ude00 #export \r #    ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000b \n\"\r\n\u0085\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028=\u3000\ud83d\ude00=\u000b\nAexport #\ud83d\ude00\ud83d\ude00",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeff\t#\u00e9  \r\n\f\u65e5\u672c\u00e9\"\\EXPORT   ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=$key\rEXPORT \u3000\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\fEXPORT \ud83d\ude00",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=\\\ufeff$\u001c\n\u65e5\u672c'\u000b\u000b$#\ud83d\ude00 ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " \u0085  $\ud83d\ude00vv\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n #\u3000\u001c\nA\"\u000b\u000b\u3000AB",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n\u000b\u000bExport  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Av\r\n\n\r\nBexport \f\u000bEXPORT \n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\ud83d\ude00\t\u000b\u000b\nv#$v\u000b\f$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT \r\ufeff=",
+"want": {
+"\ufeff": ""
+},
+"fingerprint": "82efe319926a0ed6869e81aae2a929da67d684428524ea2f0b7ea95f6476dca2"
+},
+{
+"in": "\u00a0# #\\\" =Export  =\"KEY_1$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "v\\=KEY_1B=\\\u65e5\u672c\\=\\\"",
+"want": {
+"v\\": "KEY_1B=\\\u65e5\u672c\\=\\\""
+},
+"fingerprint": "cc8529c17d0ef31d61fce6168025f55dc92531cef9ddf4658245d5934b976443"
+},
+{
+"in": "Export   #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028='=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001c\u00e9AB\ufeffkey\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "keyB\ufeffKEY_1\u65e5\u672c  \u65e5\u672c\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT  ##  KEY_1EXPORT vKEY_1Bv\u00e9=",
+"want": {
+"##  KEY_1EXPORT vKEY_1Bv\u00e9": ""
+},
+"fingerprint": "64ed96de28ab62132f50ee61633c82703ccea2b57feba1c48e7b69ddec7d0573"
+},
+{
+"in": "B\ufeffkey$\u0085\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\f   $\"#\u001c\ufeff\u00e9KEY_1KEY_1\n\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\u00e9KEY_1\u00a0\\=\u001c #v$",
+"want": {
+"\u00e9KEY_1\u00a0\\": ""
+},
+"fingerprint": "049a8c8e667cec0701be9827ddcb43a198ebf683019706bd2647f96bba32b42b"
+},
+{
+"in": "v'$\u0085BB\u00a0\n\u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\r\nExport  \"\f",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "v#\" \ud83d\ude00\t=\u65e5\u672cexport \"   \u65e5\u672cEXPORT ",
+"want": {
+"v#\" \ud83d\ude00": "\u65e5\u672cexport \"   \u65e5\u672cEXPORT"
+},
+"fingerprint": "35633cafe69fa0d8432f4f6958906b96eef077ceb99c1df8d0b8a74436bcf646"
+},
+{
+"in": "=\u00e9  v\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\u001cKEY_1\r\u0085 #key  \t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c \u65e5\u672cEXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001c\u000b  #\u00e9vB",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export \u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT \r\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#export \r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=' #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B\ud83d\ude00  \u00e9\u000b\u0085v#='\u3000",
+"want": {
+"v#": "'"
+},
+"fingerprint": "9b8625307e24f3ce6171bde3637d2b48894e5690c823f1faa53f7b74e093ec5d"
+},
+{
+"in": "#\u001ckey#\r \u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\"\u3000 \u2028B",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\n\u2028\u65e5\u672c\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT export \\key\t\"\"\u001c\u2028A\nEXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\" #\u65e5\u672c\u3000\r\n\"\n\u65e5\u672cExport  \n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r #Export  KEY_1\ufeff'EXPORT \rexport \\#\t\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u0085export \u00e9Export  \u000b#Export  \u000b  \"\"\u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9Export  \n\ufeff\n\u2028\u0085\u0085\u00a0\u00a0",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00export ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9EXPORT   \r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  =\f",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT Export  =export \n\u0085",
+"want": {
+"Export": "export"
+},
+"fingerprint": "da04a4c413d2c038ab986f611ef6e9d021e0f3ad1dbd66b96832af1782ee401f"
+},
+{
+"in": "EXPORT ==\u0085\u000b\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\r\n #\t\u000b\u2028\ufeffexport \u00a0\ud83d\ude00=vvkey",
+"want": {
+"\ufeffexport \u00a0\ud83d\ude00": "vvkey"
+},
+"fingerprint": "79681e1d24f409646e5768d78aff637e9f6ef2ab53496f974115e26763abd4d1"
+},
+{
+"in": "\u00e9EXPORT A\u65e5\u672c\u000b\ufeffA",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\t\ufeffexport ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028\r\r\n\u3000\"\u001c\ud83d\ude00\r\u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001cA=  \u00a0\r\u001c\u65e5\u672c",
+"want": {
+"A": ""
+},
+"fingerprint": "bc21884794408f0f2e8e71f9ec66d167ab635dfc862797d99febba277a1577f7"
+},
+{
+"in": "B\t\"\u2028\u0085\u00a0\\\"\"\u2028",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672ckey\r\u0085key#=",
+"want": {
+"key#": ""
+},
+"fingerprint": "6c9cc425d203780f50a430494c5f3f531b05d89f03f44e46ac99067993a339ca"
+},
+{
+"in": "keyA\\v\\=EXPORT $\u3000\n\rv\u00e9\t",
+"want": {
+"keyA\\v\\": "EXPORT $"
+},
+"fingerprint": "9f5604357559701f65f1078f9111ae4e6df87639ffa28d71d465a9fdc25261ed"
+},
+{
+"in": " #export key\\A'  \t##v\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\ \u65e5\u672c\"EXPORT \r\r\\\ufeff\ud83d\ude00export \\KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key$EXPORT  \ufeff\u2028\tv\\\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\t\nEXPORT \u2028\\  #\\\r\n\t\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672cB",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\n\u3000$ \"\u00a0Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\r\n\u0085\f \f#A\r\u001c\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#Export  \u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=\f=  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n #\fkey\u001c\nB\r\n$\n$EXPORT \r\u001c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001cv\u65e5\u672c\r\n\" EXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000 #\t\u2028\u00a0\r\nvB\t\u00e9key\u000b=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\tA\\Av",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9B\u001c''\u65e5\u672c=\u00e9\\\u65e5\u672c\ufeffkey",
+"want": {
+"''\u65e5\u672c": "\u00e9\\\u65e5\u672c\ufeffkey"
+},
+"fingerprint": "ae53cd141aa7194596eccdf1bbfca768a0cc5c71aab7e5cb5fada05ebe7eb5d0"
+},
+{
+"in": "\ufeffexport ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\n #  \r\r\nv\u001c\u2028  Export  \r\n\r#",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=keykey= #Export  \n'=\\\u3000\u65e5\u672c\u000b",
+"want": {
+"'": "\\\u3000\u65e5\u672c"
+},
+"fingerprint": "c98835da63e713d41b23207e4b34de8450a8e9e365f5eaf3eb1c664b7f68e868"
+},
+{
+"in": "\u2028 #\ud83d\ude00 #B\u2028\u00a0\u2028A",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1\u001c\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  \u000b\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "AB\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1#\u001c\u000b'v\rExport  \f",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key#\u00a0\f\u3000\ud83d\ude00\r#\r=\ud83d\ude00\u2028\ufeff=",
+"want": {
+"\ufeff": ""
+},
+"fingerprint": "82efe319926a0ed6869e81aae2a929da67d684428524ea2f0b7ea95f6476dca2"
+},
+{
+"in": "#EXPORT \ud83d\ude00A\u0085\u00a0'B'EXPORT =v  ",
+"want": {
+"'B'EXPORT": "v"
+},
+"fingerprint": "3a15ee834ea05390a680022136338bb93319bd2866d06f24a47ee0d3ba2200fb"
+},
+{
+"in": "  \u65e5\u672c\\\u00e9\ufeff=\u3000\u00e9=KEY_1",
+"want": {
+"\u65e5\u672c\\\u00e9\ufeff": "\u00e9=KEY_1"
+},
+"fingerprint": "d5ff1816a204e5513c4074716bc3c8ef0bd86142ec8fb6b667d4fa474995533c"
+},
+{
+"in": "\ud83d\ude00\u00e9export \u000b= \u65e5\u672c\f\u0085export =\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1\t\u000b=key",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000b\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "KEY_1\t\u3000'KEY_1\u001c\f\r\u2028=\u2028\\=EXPORT ",
+"want": {
+"\\": "EXPORT"
+},
+"fingerprint": "6cd59ef023636a06ca8de525e51ffd1b906f303f2632c7c3ffcdea8b12bb43b0"
+},
+{
+"in": "$v\r\n\rB",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000b\nkey \u00e9\u000bexport \u000b\u00e9  =\"Export  \\",
+"want": {
+"\u00e9": "\"Export  \\"
+},
+"fingerprint": "6de0688fe6abcc2449807a4e5131bc0fb4442445dd86131b50e089db1baf230f"
+},
+{
+"in": "'export  key$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \ufeff\u65e5\u672cB\"A\ufeffkey\u001c\u3000KEY_1Export  EXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#\fkey\u65e5\u672c\rvexport A#\u00e9\u000b #\ud83d\ude00\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9'Export  export   \u3000\u3000\ud83d\ude00",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \u2028keyKEY_1$\ufeff\u00a0 ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \u65e5\u672c=\u0085",
+"want": {
+"\u65e5\u672c": ""
+},
+"fingerprint": "e2bfc5c6ae5b9aeaa8c9f5aa7e23675f51dd524129838b8493785ec4bf83a0d0"
+},
+{
+"in": "\ufeff\nExport  #\\=Export  \u0085\"=  \u000b\f",
+"want": {
+"#\\": "Export",
+"\"": ""
+},
+"fingerprint": "f5dae6042495c3b807cf06a46df49f350ac263a106c1e7ab6218c134df31c3e4"
+},
+{
+"in": "\fEXPORT \fB\f\u65e5\u672c  \u00a0\u2028A#\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "#A \u00a0EXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\tkey\"B$\"\ufeff$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028\u00a0B\u00a0A\u0085\u3000B#",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9  \u2028Bv#Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\nEXPORT \ufeff #\"''\u00e9'\u65e5\u672c\u3000\\\u2028=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=export \r'\u00e9\\\ud83d\ude00\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export   #\u00a0'\u001cv \u000b\"\u3000\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c #\n\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \u3000\u000b\t\u65e5\u672c='\t\tkeyBEXPORT KEY_1\ud83d\ude00",
+"want": {
+"\u65e5\u672c": "'\t\tkeyBEXPORT KEY_1\ud83d\ude00"
+},
+"fingerprint": "5087a78d5b3c1682037c90cf4c2cd7da16819c55fefaa9e871b5cfbf874c90d4"
+},
+{
+"in": "'",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000bExport  \ud83d\ude00  \r\n\"\u0085=B\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\u00e9\f\\key\u001c\u0085B=Av",
+"want": {
+"B": "Av"
+},
+"fingerprint": "711876380088006efed62567ef69899526dd41a2533bb57153af60f26f2eaca6"
+},
+{
+"in": "\tA",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  \\EXPORT \r\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u0085KEY_1#\u000b#A\r\" #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0$\u2028Export  \\\t #keyKEY_1KEY_1\u0085B\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000\r\n\"\u0085vExport  \\\n\u65e5\u672c\u3000",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\nB=#'A#=",
+"want": {
+"B": "#'A#="
+},
+"fingerprint": "4c219caa3c33868c8bd520778b8c6ba63a7850ace59f2a510be0f6a8ccc65e2c"
+},
+{
+"in": "\u3000\u0085\u00a0v=$\"\u0085  export =",
+"want": {
+"v": "$\""
+},
+"fingerprint": "ad215979130d50b751c82bad518466797f905da4f103ed9b9943d26e2c6883a1"
+},
+{
+"in": "export  #  '\u0085B\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " \r\n\ufeff  Export    \n\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0key$=\t\"\"\u2028\ud83d\ude00",
+"want": {
+"key$": ""
+},
+"fingerprint": "c1cca264351b8918b3b2d9844970a02be23ea8e7105dc1ee348854fff196258c"
+},
+{
+"in": "B\\\u0085$#keyKEY_1\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export \ufeff #\u0085\ufeff\ufeffv",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\#\ud83d\ude00\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c\r\n\"\ud83d\ude00KEY_1BExport  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\u2028\ufeffA\"   \u2028\"\r\\\f=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9\r\n\u2028\u000b\u3000#\ud83d\ude00export key\u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9\r\n\u2028\u65e5\u672c \\#Export   =B=",
+"want": {
+"\u65e5\u672c \\#Export": "B="
+},
+"fingerprint": "3c5bfeebaa6c47365f7bbb366e8f4d6b5ba5a8f692cb0594966bd0359473817c"
+},
+{
+"in": "\ud83d\ude00\u2028A\r\n=\t\ufeff \rEXPORT \u2028 \t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export \\=\t=B\r\nv \t\u2028\ufeff",
+"want": {
+"\\": "=B"
+},
+"fingerprint": "b7e32aa6f1d2b797527fbb15b90731ae1638168ddc40499322cc84359c403762"
+},
+{
+"in": "\ud83d\ude00\u00a0\ufeff\f\f=\\Export      \ud83d\ude00Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\\\t\u00a0\\ \u2028'\f\r\ufeff\r\ud83d\ude00export \u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ufeff # \u0085\t  \u65e5\u672c\r\n#\f\u00a0\ufeffv",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "Export  export \r'EXPORT \u00a0'\\EXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u0085\"\t  \nexport '\\export \ufeff\u001c\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\n==\u00a0\u65e5\u672c\u0085\ud83d\ude00export \u00a0 #\n\u0085\r\nexport ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " \u00e9\u0085Bexport \ufeff\u3000B",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$= #  A#=",
+"want": {
+"$": "#  A#="
+},
+"fingerprint": "7812264ce7b18378a488ebe5fc5c105bc93b90121763041528a75264994c4e03"
+},
+{
+"in": "\r\n\u00e9#='",
+"want": {
+"\u00e9#": "'"
+},
+"fingerprint": "de774d9512f20e7af0adddfa3708c5185b5d4e2bde99ec9beeeef3d8aacdff26"
+},
+{
+"in": "=\ufeff$\u3000\r\n\u65e5\u672c\t\u000b #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'=keyKEY_1A\nA\u001c\ufeff",
+"want": {
+"'": "keyKEY_1A"
+},
+"fingerprint": "6e012b90410134d3194709da75699d3b21433b3a38d4178b2ac0898c7f34d536"
+},
+{
+"in": "\r\\\u2028\tA  \u0085\u2028\u00e9\u001c\"\u0085Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$'#\u00e9\"Export  $key\u000b\"\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "AExport   KEY_1",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\n\u3000\ufeffExport  v\n'\r\n\u0085=\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u2028#",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u3000KEY_1KEY_1\n=export KEY_1\f v\u00e9Export  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "A$\nExport   #\nv\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key\r\nkeyexport KEY_1  \rEXPORT \ud83d\ude00'B\f\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'\u000bA\u00e9'export \u3000B\ufeff\u00e9\\\n\r\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9Export  \"\u000b\ud83d\ude00 #\u2028\u65e5\u672c\r\n",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "=export #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT \rEXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\rexport \u000b\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " B\"B\"\fKEY_1=vkeyEXPORT \"",
+"want": {
+"KEY_1": "vkeyEXPORT \""
+},
+"fingerprint": "f33b6b3bc4aa5de656ee2b2987f2c2b3b5fabf127753636ffd01375ad56716e4"
+},
+{
+"in": "BKEY_1\\\\\r\u000b\u3000#\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "EXPORT ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$\u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " AExport    export \ufeffExport  \\'export '$\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "$\u00e9 #  ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "  \f\u3000=key\\\r\n#",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " $=\r\n     ",
+"want": {
+"$": ""
+},
+"fingerprint": "0e4ca59d117c4be7ca77dcebdb81a0d147ad486b2d8cbcad5425a383690fb6d7"
+},
+{
+"in": "\n\u000bKEY_1\r\n\u00a0=\r\r'\n\" #\u000b",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672c\ud83d\ude00\" #EXPORT \ufeff#",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "B\u000b\u001cA\ud83d\ude00",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0\t\u0085\u65e5\u672c\r=#\ufeff=",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "'\n\"KEY_1\u2028'EXPORT  #\\v \u0085",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672cexport =KEY_1\u000b\fExport  \u3000key\"\ufeff\u001c",
+"want": {
+"\u65e5\u672cexport": "KEY_1"
+},
+"fingerprint": "374a0b476ae1d5d3e870e468e63db18c0d0550628f5f65de016e76ace5831a93"
+},
+{
+"in": "\f\u001c$#\u65e5\u672c\u65e5\u672c",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u000b\r\n\ufeff\u2028\f\\=\u000b\u0085 \\=\u0085=",
+"want": {
+"\\": ""
+},
+"fingerprint": "8a5dcfb9a4410861da7cb4cc8304db5cae3b61adb47bca3d7bf1f6e9e81c9412"
+},
+{
+"in": " =\u00e9\ufeffkey\u0085  \f\r\n\u001c##$",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\ud83d\ude00\u00e9\u00e9  B\f #$#",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0Export  A\ufeff#\u3000KEY_1 =\u65e5\u672c  key\n=",
+"want": {
+"A\ufeff#\u3000KEY_1": "\u65e5\u672c  key"
+},
+"fingerprint": "5da0913109e3671110a11698084aa1ad288b633f07ae741480559611ace4565d"
+},
+{
+"in": "\u3000B#\u65e5\u672c\u001c\ud83d\ude00key\n\u00e9",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "key\t",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": " #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u001c #\u000b\tEXPORT  v\r\ufeff=KEY_1#v",
+"want": {
+"\ufeff": "KEY_1#v"
+},
+"fingerprint": "2d0d6b91ca17c60b51679babbb3fdf1dc3897afcc0094532221ee6860a3791a2"
+},
+{
+"in": "Export  =EXPORT     A\u000b\"\ufeff",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9B\r\r",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "export =key=\u001c#\"\u00e9KEY_1# #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u65e5\u672cEXPORT export A\"",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00e9 #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\t\n\ud83d\ude00key\rExport  \ufeff\n\u0085\u00a0Export   B #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\" #",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\f",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "keyAv\"\u3000EXPORT \u0085  $",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\u00a0\u2028  \u000b  KEY_1\t\u00e9$ keyA",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\r\n\"v\\",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "\"#v$=",
+"want": {
+"\"#v$": ""
+},
+"fingerprint": "cd3742d96802415f766463df8135b2e51acdc41379fdf2310ec263d539a6eaad"
+},
+{
+"in": "export \u2028 #\u0085=\u001c\ufeff\"=\u001cA\u0085 '",
+"want": {
+"\ufeff\"": ""
+},
+"fingerprint": "f57aab23d65f7b55a86e8fabe7ce1e4c1e1ee6ac120136be25e7252b550b3fd2"
+},
+{
+"in": "\ud83d\ude00\"\u3000export ",
+"want": {},
+"fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+},
+{
+"in": "A= \nNVIDIA_API_KEY=\ufeffKEY_1\ufeff  \nexport NVIDIA_API_KEY== #\n",
+"want": {
+"A": "",
+"NVIDIA_API_KEY": "="
+},
+"fingerprint": "cd49e02b071f28af94159c0690a4cd502aaba01d733192d507374870000248cd"
+},
+{
+"in": "  k \u00e9= \ufeffexport ",
+"want": {
+"k \u00e9": "\ufeffexport"
+},
+"fingerprint": "de63b7f69a65d1596d2240845764c5373fbeeb618545804038b22924644f2ca3"
+},
+{
+"in": "  k \u00e9=Export  $ #\t\nexport A==",
+"want": {
+"k \u00e9": "Export  $",
+"A": "="
+},
+"fingerprint": "ba1c4c64c2f977fd5702cce85df1ba6d0190d36947c3cc984e745ef7c6c1d5f4"
+},
+{
+"in": "B= #\"\u00a0\nexport B=EXPORT Export  =A\nA= Bv\n\nk \u00e9= EXPORT ",
+"want": {
+"B": "EXPORT Export  =A",
+"A": "Bv",
+"k \u00e9": "EXPORT"
+},
+"fingerprint": "4c33abadb86e4cfe38ebabfecbf4f0826800292b29b466770df3feaca048331e"
+},
+{
+"in": "k \u00e9 =v\rKEY_1\"\ud83d\ude00\r\n  NVIDIA_API_KEY==\nNVIDIA_API_KEY =\u00a0\f\u0085\nNVIDIA_API_KEY =\u00e9'\"\n  A= EXPORT ",
+"want": {
+"k \u00e9": "v",
+"NVIDIA_API_KEY": "\u00e9'\"",
+"A": "EXPORT"
+},
+"fingerprint": "130d80f0c8ad78219eb1310657c812e5012a8e6c9cb12ef35d3f8135b433757a"
+},
+{
+"in": "export k \u00e9 =\u001c\ud83d\ude00export \r\ud83d\ude00\n",
+"want": {
+"k \u00e9": ""
+},
+"fingerprint": "e3d8b9d7995210c2b6b41de385568fb6ae0749b3279e262af46b454401dcb8d6"
+},
+{
+"in": "  k \u00e9=Export  \nexport A= \u0085A\u2028  \n  NVIDIA_API_KEY =",
+"want": {
+"k \u00e9": "Export",
+"A": "",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "f3f85400e0b3c3c1346f6a442c375a7a92840cb272fea70c77a9f10bc171e587"
+},
+{
+"in": "  A =\fEXPORT \f\r$\nexport NVIDIA_API_KEY =\n  k \u00e9 =\n  B =\ufeff",
+"want": {
+"A": "",
+"NVIDIA_API_KEY": "",
+"k \u00e9": "",
+"B": "\ufeff"
+},
+"fingerprint": "443d86b95872fdef7a7ed5f2e5ada20336406fe75d6d9a75b8805d71c79fe9f7"
+},
+{
+"in": "export k \u00e9=\u0085\u000b\\KEY_1#\nexport NVIDIA_API_KEY=\n",
+"want": {
+"k \u00e9": "",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "f1150db801d346f104b2655c8198b438c2156d66d75ad0a386d41b54be517e3a"
+},
+{
+"in": "  A= v\u000b\n\nexport k \u00e9=  =\u3000\u00e9EXPORT ",
+"want": {
+"A": "v",
+"k \u00e9": "=\u3000\u00e9EXPORT"
+},
+"fingerprint": "2ad0c39058b6ba82d8500d9126851bcd01f468b61b05e94b820809c34761b026"
+},
+{
+"in": "  k \u00e9=\u65e5\u672c\n  A= \u00e9KEY_1\ud83d\ude00\nA= keyA\n\nexport k \u00e9==\"#\u0085export \n",
+"want": {
+"k \u00e9": "=\"#",
+"A": "keyA"
+},
+"fingerprint": "cc579016e14406bb954f3e84ef1940c418a20d273f729b0fda92c581f640d892"
+},
+{
+"in": "NVIDIA_API_KEY=\f\n\nexport A==EXPORT \u000bKEY_1\n",
+"want": {
+"NVIDIA_API_KEY": "",
+"A": "=EXPORT"
+},
+"fingerprint": "318e0da37e8524de6a05ba93e481f836126230fc986390e512e5a29147f2689b"
+},
+{
+"in": "export k \u00e9=\nKEY_1\nexport A= \u000b\n  A= =",
+"want": {
+"k \u00e9": "",
+"A": "="
+},
+"fingerprint": "b13dff4aeaa0cfbb92a718a518217415c5b742865fad032ab17a194f199c5066"
+},
+{
+"in": "  k \u00e9==BBKEY_1\u001c\nNVIDIA_API_KEY= \n",
+"want": {
+"k \u00e9": "=BBKEY_1",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "910ef1f89728fec6cbc45d02a49cb304b7842e3a949dd19ccebf2b71dea80ebd"
+},
+{
+"in": "export k \u00e9=\n  k \u00e9= \u00e9\\=\n  NVIDIA_API_KEY =B\u00e9  AKEY_1\nNVIDIA_API_KEY==export \"\\",
+"want": {
+"k \u00e9": "\u00e9\\=",
+"NVIDIA_API_KEY": "=export \"\\"
+},
+"fingerprint": "8e09d5d635a9067dc8f4146fc06271121de8619b916663ae55e6e0387569c7c0"
+},
+{
+"in": "  A==\nexport k \u00e9= \u3000\ud83d\ude00B\r\n=\nexport B==\n\r\n",
+"want": {
+"A": "=",
+"k \u00e9": "\ud83d\ude00B",
+"B": "="
+},
+"fingerprint": "d4441c231577d2f744b7eb76299b6c7eee8d617506ef5d81a149fcb4010d0da9"
+},
+{
+"in": "export k \u00e9= \ufeff\n",
+"want": {
+"k \u00e9": "\ufeff"
+},
+"fingerprint": "ef1bc7fd97fb45c6ceb337a09d4074efc8d2cdd3f9fce866f070664fa44cb25d"
+},
+{
+"in": "NVIDIA_API_KEY==\ufeffA$\u00a0\ud83d\ude00\u65e5\u672c\n  k \u00e9==\nexport A=key\n ",
+"want": {
+"NVIDIA_API_KEY": "=\ufeffA$\u00a0\ud83d\ude00\u65e5\u672c",
+"k \u00e9": "=",
+"A": "key"
+},
+"fingerprint": "c4c0be63a0fc34ead9816c42f562032e0db115808adcfd11fa94861f655490b6"
+},
+{
+"in": "export k \u00e9= \"\u00e9A\n",
+"want": {
+"k \u00e9": "\"\u00e9A"
+},
+"fingerprint": "a99ea4dec7747a8dbcb1a210d05ec0548fb9109cab9cdd98067a87237c48976e"
+},
+{
+"in": "NVIDIA_API_KEY ==\n  k \u00e9==\fkey$v\n  B= \nA =\u00e9$\nv\nB=\n",
+"want": {
+"NVIDIA_API_KEY": "=",
+"k \u00e9": "=",
+"B": "",
+"A": "\u00e9$"
+},
+"fingerprint": "324c58ab33a91272958721a0cae16460021cb21d6b596573a84f4b4b82abb635"
+},
+{
+"in": "export B =  #\u3000\r\n",
+"want": {
+"B": "#"
+},
+"fingerprint": "01b30b99d768ed8d9097b37df13c5c7abd869baf2a7c53a6135e8994319b905d"
+},
+{
+"in": "export NVIDIA_API_KEY =\\$\ud83d\ude00\n",
+"want": {
+"NVIDIA_API_KEY": "\\$\ud83d\ude00"
+},
+"fingerprint": "f309b457effc5466e17ace3b9d14164352f360d150064452c9834ea1d70fe15f"
+},
+{
+"in": "A= \nA==\f\r\n\r\n\n  NVIDIA_API_KEY==KEY_1KEY_1=\r\nexport v\nB= \u00e9\t\u00a0\n  NVIDIA_API_KEY==key\u3000Export  export \n",
+"want": {
+"A": "=",
+"NVIDIA_API_KEY": "=key\u3000Export  export",
+"B": "\u00e9"
+},
+"fingerprint": "7fdcff5255b10ae511647de8a9ef5dffa5d77100b205d1876a626a9eeaa4b949"
+},
+{
+"in": "A=\ufeffvexport \nB= v\nNVIDIA_API_KEY =\ufeff\u2028\u3000",
+"want": {
+"A": "\ufeffvexport",
+"B": "v",
+"NVIDIA_API_KEY": "\ufeff"
+},
+"fingerprint": "10368da7f06626eb495fcd2e0fd51653ae93fdaa1c5168b67397203f90e52543"
+},
+{
+"in": "  B=   \n  NVIDIA_API_KEY =\ud83d\ude00=\nNVIDIA_API_KEY=v\u001cExport  \nB==export \ud83d\ude00\u001c\f\n",
+"want": {
+"B": "=export \ud83d\ude00",
+"NVIDIA_API_KEY": "v"
+},
+"fingerprint": "44c3902001f8df9225002c6ea22d84b34a87169315eaeced3bebae0819a145fc"
+},
+{
+"in": "NVIDIA_API_KEY= \t\t\nB==\\\u2028export v\nB = #\nk \u00e9==\\\ud83d\ude00\nA= Export  \u001c\n\n",
+"want": {
+"NVIDIA_API_KEY": "",
+"B": "#",
+"k \u00e9": "=\\\ud83d\ude00",
+"A": "Export"
+},
+"fingerprint": "60d6af6aae39ddfbfb6271f22e2886f6d6e2d1f7e3ef2d8bb4f8a14e66637a6a"
+},
+{
+"in": "export k \u00e9= \u2028\u0085A # \n  k \u00e9= \u00e9\"B\rBkey",
+"want": {
+"k \u00e9": "\u00e9\"B"
+},
+"fingerprint": "6275b689997e71452f943410e2677ff005d5980e50941a827f4526246b540c4f"
+},
+{
+"in": "  B= \nNVIDIA_API_KEY=\"A\u65e5\u672c\u0085key\nexport B ==\u000b\nB= =\u00a0\ud83d\ude00\u00e9export \nexport k \u00e9= Export  ",
+"want": {
+"B": "=\u00a0\ud83d\ude00\u00e9export",
+"NVIDIA_API_KEY": "\"A\u65e5\u672c",
+"k \u00e9": "Export"
+},
+"fingerprint": "d735149475832cdb474340e8ee16edac0dc0f71c80081f4e8089c9f70f7f8c87"
+},
+{
+"in": "  B=  #\ufeff\n  A =\u00e9\u0085\\\ud83d\ude00\nA=  \ud83d\ude00\u00a0 # #\u000b\nk \u00e9==\u00e9=\n",
+"want": {
+"B": "#\ufeff",
+"A": "\ud83d\ude00",
+"k \u00e9": "=\u00e9="
+},
+"fingerprint": "24ba9bdd0c8efb40362f935f31facdf06c1ead1429f35d752da4af86d866acf7"
+},
+{
+"in": "  B= \nB =key\ud83d\ude00\n\t\u65e5\u672c\nexport B= $v\nB= 'v\u00e9\u00e9\ud83d\ude00\nNVIDIA_API_KEY==\u00a0\u65e5\u672c\u00a0\f\n",
+"want": {
+"B": "'v\u00e9\u00e9\ud83d\ude00",
+"NVIDIA_API_KEY": "=\u00a0\u65e5\u672c"
+},
+"fingerprint": "6e67d57b499cbbad5d61776c8ec25b9c1a1966905489101fa12e7ece399d4f85"
+},
+{
+"in": "export A= \f\n  A =\nA =\u00a0=KEY_1\u2028\nexport NVIDIA_API_KEY=\nexport B =\u000b\u00a0\u000b\u001c\t",
+"want": {
+"A": "=KEY_1",
+"NVIDIA_API_KEY": "",
+"B": ""
+},
+"fingerprint": "548ca93d8937d8311f2748f3518be62d2db737a5f12d2bc50863b43ce77bf7d7"
+},
+{
+"in": "  k \u00e9=KEY_1\u3000\u00a0\ud83d\ude00\n  A= \ud83d\ude00  \ud83d\ude00\nexport A==\fEXPORT \u00e9#\nexport A=\n",
+"want": {
+"k \u00e9": "KEY_1\u3000\u00a0\ud83d\ude00",
+"A": ""
+},
+"fingerprint": "92a21e3b241c17c5177d73c62d9440f07c3573ec13a58080fb81a86b56b12f90"
+},
+{
+"in": "A==\u001cA\f\u00e9\nexport k \u00e9==KEY_1 \r\n\\#\nexport NVIDIA_API_KEY==\nk \u00e9== #\u000b",
+"want": {
+"A": "=",
+"k \u00e9": "=",
+"NVIDIA_API_KEY": "="
+},
+"fingerprint": "94ee405db8053bf45686e2d2deb0238f569bc1f19ecc018e153abb98a983caaf"
+},
+{
+"in": "k \u00e9=\n  NVIDIA_API_KEY= =\u000b\u00a0\f\r\n\nk \u00e9==\u000b\"\f''\u0085\n  NVIDIA_API_KEY= \u3000='\u0085\nA=vv\u000b\u00a0",
+"want": {
+"k \u00e9": "=",
+"NVIDIA_API_KEY": "='",
+"A": "vv"
+},
+"fingerprint": "9439ded5d32c3defa0160bd2abaee4ddd732e77767b14d76af2d04054a3397d7"
+},
+{
+"in": "export k \u00e9=='\u65e5\u672c\nB=key\"\"\ud83d\ude00\n  A==",
+"want": {
+"k \u00e9": "='\u65e5\u672c",
+"B": "key\"\"\ud83d\ude00",
+"A": "="
+},
+"fingerprint": "c3b1ed842e3e41b836a7f2e39d0fce93f6e97eaef0a6639bca31416f56b5c9f7"
+},
+{
+"in": "B==\"\nNVIDIA_API_KEY= \r\n\u001cExport  \n  NVIDIA_API_KEY=\nB =KEY_1\\\n",
+"want": {
+"B": "KEY_1\\",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "7f69a70ac167027ce6100f4786a932d65be7190f07842fae2383ac60478d485b"
+},
+{
+"in": "export B=v'\\\f\u65e5\u672cB\n  NVIDIA_API_KEY=#\n  \r\u00a0key",
+"want": {
+"B": "v'\\",
+"NVIDIA_API_KEY": "#"
+},
+"fingerprint": "4ba083acfd4ad4ec5d47467c132b952ae1136e335a5f15d1642feb31e8a07a12"
+},
+{
+"in": "  NVIDIA_API_KEY==\u3000\ud83d\ude00\u001c\r\n\r\n#\n  k \u00e9=\u2028Export  \r\u0085\\",
+"want": {
+"NVIDIA_API_KEY": "=\u3000\ud83d\ude00",
+"k \u00e9": ""
+},
+"fingerprint": "ff0a02e30723d82aba590213626428ec0cf4378d85f3534853b3c29de1b9d3c7"
+},
+{
+"in": "  k \u00e9 =#\n  A ='export \t\u00a0\r\n\t\nA =KEY_1v\t",
+"want": {
+"k \u00e9": "#",
+"A": "KEY_1v"
+},
+"fingerprint": "c9f8a91fb705b0bad7870a809b380268bcaa957a90f2fe162d42629f51dae000"
+},
+{
+"in": "A==\"\nexport B=\u000b=\r\n\nexport NVIDIA_API_KEY==\ud83d\ude00\\A \f\n",
+"want": {
+"A": "=\"",
+"B": "",
+"NVIDIA_API_KEY": "=\ud83d\ude00\\A"
+},
+"fingerprint": "b2d9d6f984f9fd424ac9ed137b8ae9032fdf10fb0c706aa1b1f09b71b96324ac"
+},
+{
+"in": "export B=#=\u000bkey\u00e9\nA= 'B\n\nexport k \u00e9 =B",
+"want": {
+"B": "#=",
+"A": "'B",
+"k \u00e9": "B"
+},
+"fingerprint": "51ad7aff0880903e2bcd4ace2dface38a8dd9cdd615ea9ee870ada2a0facd249"
+},
+{
+"in": "export B= \"\"\n\"EXPORT \n  k \u00e9=\ud83d\ude00#\u00e9  \n\u2028\nexport NVIDIA_API_KEY==\nA= \u3000 \u00a0\u000b\n",
+"want": {
+"B": "",
+"k \u00e9": "\ud83d\ude00#\u00e9",
+"NVIDIA_API_KEY": "=",
+"A": ""
+},
+"fingerprint": "a4f63228c062d1c9ee9a1e341b565f8117d8065ddbea76a6ab7bb4637fd12bfb"
+},
+{
+"in": "  A =\t\"\f\u3000\nexport NVIDIA_API_KEY =\f\n  k \u00e9= ##==\n  k \u00e9= \u00a0KEY_1Export  \nk \u00e9 ==  ",
+"want": {
+"A": "\"",
+"NVIDIA_API_KEY": "",
+"k \u00e9": "="
+},
+"fingerprint": "db66438e5bd39583bc97dad98cfb9f6c754adf8c00175cfb32b1fa37528cdabb"
+},
+{
+"in": "export k \u00e9 =\ud83d\ude00\u3000=\n\\$\nexport B= \u3000\nexport k \u00e9= =\u00a0=\u001c\u00e9\ud83d\ude00\n  A==EXPORT \n",
+"want": {
+"k \u00e9": "=\u00a0=",
+"B": "",
+"A": "=EXPORT"
+},
+"fingerprint": "60eb8ef1d9a079823339152763416cab0577662e9516b6b78a0680fc3217cc49"
+},
+{
+"in": "  k \u00e9 =\ud83d\ude00  #key# \nexport k \u00e9=\nexport NVIDIA_API_KEY==\u2028export =\u001cEXPORT A\nexport NVIDIA_API_KEY= ",
+"want": {
+"k \u00e9": "",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "f1150db801d346f104b2655c8198b438c2156d66d75ad0a386d41b54be517e3a"
+},
+{
+"in": "  B=\u0085KEY_1  EXPORT \n  NVIDIA_API_KEY==keyB Export  \nexport A==$KEY_1keykey\"export \n",
+"want": {
+"B": "",
+"NVIDIA_API_KEY": "=keyB Export",
+"A": "=$KEY_1keykey\"export"
+},
+"fingerprint": "9379f5969bbbf12039f063ae3f5eb9d9c67ad88821dc1a489aa07322f00831fd"
+},
+{
+"in": "  NVIDIA_API_KEY=== #\n  A==\n  k \u00e9 =\u000b  \"\u3000\n",
+"want": {
+"NVIDIA_API_KEY": "==",
+"A": "=",
+"k \u00e9": ""
+},
+"fingerprint": "22d863c9d28b7342274bef71548a0dd2a5ecee1f4b7c9b669225b7943a0a855a"
+},
+{
+"in": "k \u00e9=\u0085\n  k \u00e9==\n  NVIDIA_API_KEY==\u00a0=\"\ufeff\nk \u00e9 =\n  A=A'=  \r\n\n",
+"want": {
+"k \u00e9": "",
+"NVIDIA_API_KEY": "=\u00a0=\"\ufeff",
+"A": "A'="
+},
+"fingerprint": "96520d023450210bd7e342f71f846192d602ce099f024a365baffe4a439c7ed8"
+},
+{
+"in": "  k \u00e9= \u0085\r=\u0085\nA =\n\r$\nexport k \u00e9==Bexport ",
+"want": {
+"k \u00e9": "=Bexport",
+"A": ""
+},
+"fingerprint": "3e085e40071cc2e5f76c8d88871d7e4a841b9da3570ba5cec006d4e45b1dce50"
+},
+{
+"in": "export NVIDIA_API_KEY =  \nexport B===\t\ud83d\ude00\nexport NVIDIA_API_KEY =\"",
+"want": {
+"NVIDIA_API_KEY": "\"",
+"B": "==\t\ud83d\ude00"
+},
+"fingerprint": "bd8a8ef8e5f36205f9ab9872c8e9bc55ad9d1aba56d1b4871018b6372cfbbb1f"
+},
+{
+"in": "NVIDIA_API_KEY==\ud83d\ude00\u0085KEY_1\nA==$  v\f\n  NVIDIA_API_KEY=",
+"want": {
+"NVIDIA_API_KEY": "",
+"A": "=$  v"
+},
+"fingerprint": "63ca2fece3ac4520b3e9708ce8073361d71c095f6d2efa6a3ba4b35c27cbb3cd"
+},
+{
+"in": "export NVIDIA_API_KEY =export \n",
+"want": {
+"NVIDIA_API_KEY": "export"
+},
+"fingerprint": "b689f8816bd7bd447dbb56af3082f61ecb50ca302c0ff705630fd98b83b9ab6b"
+},
+{
+"in": "  A=  #\u2028",
+"want": {
+"A": "#"
+},
+"fingerprint": "d814ad04647ca91bf0fca4e7f00efc5d9567501f32f1f996e3cb96ac29272317"
+},
+{
+"in": "  B= Export  ",
+"want": {
+"B": "Export"
+},
+"fingerprint": "940e2b7cec0f89aa7358e000059ed04195e2321f127e3ed3c25eb1991be03662"
+},
+{
+"in": "export NVIDIA_API_KEY= #\n",
+"want": {
+"NVIDIA_API_KEY": "#"
+},
+"fingerprint": "18e86f7c2cace8e43534d7e2071707f2825ae6cd15668ad5a781f18c68ee0430"
+},
+{
+"in": "export k \u00e9===\ufeff\u0085\ufeff\n  NVIDIA_API_KEY= \n  B =\u001c\f  \n  NVIDIA_API_KEY==\rExport  \u2028EXPORT =  \n",
+"want": {
+"k \u00e9": "==\ufeff",
+"NVIDIA_API_KEY": "=",
+"B": ""
+},
+"fingerprint": "776b17863c858788938c8cf63f70006f6c0b7a99705e32904b91764aef608903"
+},
+{
+"in": "B =\nexport A==\u65e5\u672c\u00a0'#\r\n\nB =\r\u65e5\u672c\u0085\f\u001c\ufeff\nNVIDIA_API_KEY=B  #  \n",
+"want": {
+"B": "",
+"A": "=\u65e5\u672c\u00a0'#",
+"NVIDIA_API_KEY": "B"
+},
+"fingerprint": "d79742c56b379f9d93ead5f90af88e3bd01b7ac13cbc465a2cbc379e9da5703f"
+},
+{
+"in": "export NVIDIA_API_KEY= \u00e9#= \n  A==\\\n\n  A='\r\n\u3000\nexport B=\u0085key\r\t",
+"want": {
+"NVIDIA_API_KEY": "\u00e9#=",
+"A": "'",
+"B": ""
+},
+"fingerprint": "e79a4b33393d7871c8f71ae71c8c3b1c01c99cc3732a7462088e75a2ed6b869c"
+},
+{
+"in": "  NVIDIA_API_KEY==B\nexport B= v\n  A =v\n",
+"want": {
+"NVIDIA_API_KEY": "=B",
+"B": "v",
+"A": "v"
+},
+"fingerprint": "3387ae14e4146d501a6195779fc2c1c5017e163c61932ecf43638e0525bf16fd"
+},
+{
+"in": "  k \u00e9==key'\r\nKEY_1\ufeff\u0085\nexport NVIDIA_API_KEY==#\\\n  B==\ud83d\ude00\n",
+"want": {
+"k \u00e9": "=key'",
+"NVIDIA_API_KEY": "=#\\",
+"B": "=\ud83d\ude00"
+},
+"fingerprint": "a1794e38b24ea4830036199c90c214d1fe86fa73d5102bd6bd52e724d3e18448"
+},
+{
+"in": "export A =\ufeff\f\u001ckey\u001c\u00a0",
+"want": {
+"A": "\ufeff"
+},
+"fingerprint": "ea9bf8643eed044eb944729259216a8919050d84e71303d198b7843a0f640e27"
+},
+{
+"in": "  A==\r\u000b$\"\n  B =\r'\u000b\n  B=\n  k \u00e9=\f\ud83d\ude00EXPORT \u2028=\"\nB=$B'\ufeff\u0085=",
+"want": {
+"A": "=",
+"B": "$B'\ufeff",
+"k \u00e9": ""
+},
+"fingerprint": "d15f9b9ee85661e569246b2ecc9f21227c33f715de981ba3edaf83bfdfd2518b"
+},
+{
+"in": "A==\u0085'\"\n  B =\r$\u00e9'$\nexport NVIDIA_API_KEY=\u000bBEXPORT #\"\n  k \u00e9= \f\u2028A\u65e5\u672c=\u0085\n",
+"want": {
+"A": "=",
+"B": "",
+"NVIDIA_API_KEY": "",
+"k \u00e9": "",
+"A\u65e5\u672c": ""
+},
+"fingerprint": "6c55ca922776fc9b0c05b9b2961f277cf4ee5b256e97f54d292b0fb308626826"
+},
+{
+"in": "  B='\u00e9\u65e5\u672c\nB==\n\u001c\nexport A=A\r\u2028",
+"want": {
+"B": "=",
+"A": "A"
+},
+"fingerprint": "05e87ad254cc01ee587528bf94d68cdf0312b367897a30b1ca56dbfbaa1d1efa"
+},
+{
+"in": "A= keyexport \n\u000b\u0085\nexport k \u00e9=export =\ufeffv\nexport NVIDIA_API_KEY =\"$=\nexport A= \u0085'=#\ufeff\r\nB=\n",
+"want": {
+"A": "",
+"k \u00e9": "export =\ufeffv",
+"NVIDIA_API_KEY": "\"$=",
+"'": "#\ufeff",
+"B": ""
+},
+"fingerprint": "e69157e2ad713eaed4e3d82a075aa4abd39fc96372971527bc8b9c1ae8c4de5b"
+},
+{
+"in": "  B =v\u65e5\u672c\u000b key",
+"want": {
+"B": "v\u65e5\u672c"
+},
+"fingerprint": "14c9528076c661096ac19431b13efeb614a6a71ff3219da053de4ae464f6fe6c"
+},
+{
+"in": "k \u00e9 =EXPORT \ud83d\ude00\nexport NVIDIA_API_KEY==\\\f\nNVIDIA_API_KEY==#\u001c\"key",
+"want": {
+"k \u00e9": "EXPORT \ud83d\ude00",
+"NVIDIA_API_KEY": "=#"
+},
+"fingerprint": "1bcee516c8570b98ee0ae3847272251bcad89e1bfbdadff1972653c5fcae1d8e"
+},
+{
+"in": "NVIDIA_API_KEY= =\u0085\ud83d\ude00 #\u65e5\u672c\r\nexport A =v\u3000\r\n\u00a0key\u00e9\nexport k \u00e9=\u001c#\nA=\u00a0\u3000EXPORT EXPORT \u00a0'\n",
+"want": {
+"NVIDIA_API_KEY": "=",
+"A": "EXPORT EXPORT \u00a0'",
+"k \u00e9": ""
+},
+"fingerprint": "ca442904aef5285d8e2f36ca8c41f7f8c428e0fcb0db42306542be717cf3a7d8"
+},
+{
+"in": "  B==",
+"want": {
+"B": "="
+},
+"fingerprint": "e8d8ead03589e405ad807f069cba1c8cfc66cb4dca6eff61b1935b8103a1b804"
+},
+{
+"in": "export k \u00e9==vexport \nexport NVIDIA_API_KEY =",
+"want": {
+"k \u00e9": "=vexport",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "047e1254c2c289c58c3620dbd0cac3a421ed6bfe3cacdc18ee10a95bb6cc04f0"
+},
+{
+"in": "B =\ufeffExport  A\n  B=\nNVIDIA_API_KEY =\u3000vBB=\u2028",
+"want": {
+"B": "",
+"NVIDIA_API_KEY": "vBB="
+},
+"fingerprint": "8f5c7af233a0397e5ac78b9934f17b45919bc6ad6b20065dae09a917a3cc3ab2"
+},
+{
+"in": "  B= \n  \ufeff\n \u000b\nk \u00e9 ==\u65e5\u672cv #\u001cv\nk \u00e9 =\ud83d\ude00\u2028",
+"want": {
+"B": "",
+"k \u00e9": "\ud83d\ude00"
+},
+"fingerprint": "7132017586dd8aae943ab6e32301678594d853b4a6bc2c84233f13af08c256d1"
+},
+{
+"in": "  k \u00e9=Export  \u00e9 Export  \nB =v\n  k \u00e9 =Export  \nexport A =Export  '\u0085' EXPORT \n",
+"want": {
+"k \u00e9": "Export",
+"B": "v",
+"A": "Export  '"
+},
+"fingerprint": "c021f4b2058fbf35ae1b6cbd58d392308ba032b694f9f4df042b4f4923e269ce"
+},
+{
+"in": "NVIDIA_API_KEY= \nNVIDIA_API_KEY =\u000b\u0085==\ufeffkey\nexport k \u00e9==\nNVIDIA_API_KEY= \r\nexport NVIDIA_API_KEY== ##\n\u3000",
+"want": {
+"NVIDIA_API_KEY": "=",
+"k \u00e9": "="
+},
+"fingerprint": "7c13e30162435e38c7e61ca34b762556f1f95bbd1754687986785069a2e44012"
+},
+{
+"in": "  NVIDIA_API_KEY= \u000b\u65e5\u672c  key\u00a0\nA==EXPORT \ufeff\u65e5\u672c\t\nexport A=  '\u65e5\u672c \\key\n  B==\u001c\r\n\ufeff\n  A===\u000b\nv",
+"want": {
+"NVIDIA_API_KEY": "",
+"A": "==",
+"B": "="
+},
+"fingerprint": "deedc2318e485eeafbf10ee84a714a326f9770f801fee7e58ad2178edbe981fc"
+},
+{
+"in": "  B==\r\u00a0\f\n  A=\tv\t\u65e5\u672c\n  NVIDIA_API_KEY=B\nexport k \u00e9=  #\u001c\n",
+"want": {
+"B": "=",
+"A": "v\t\u65e5\u672c",
+"NVIDIA_API_KEY": "B",
+"k \u00e9": "#"
+},
+"fingerprint": "80cf3a202f062a329ddd83e2b5f8b45967a4ec5f101aa201cd726fefd3c1cbf8"
+},
+{
+"in": "  A==EXPORT \nNVIDIA_API_KEY =\n",
+"want": {
+"A": "=EXPORT",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "318e0da37e8524de6a05ba93e481f836126230fc986390e512e5a29147f2689b"
+},
+{
+"in": "export B=\t'\u001ckey\nk \u00e9=\u0085\u000b\\\u001cKEY_1'\n  NVIDIA_API_KEY =\"\nexport A= \u00a0\nB= \u00a0vexport KEY_1\u0085=\n",
+"want": {
+"B": "vexport KEY_1",
+"k \u00e9": "",
+"NVIDIA_API_KEY": "\"",
+"A": ""
+},
+"fingerprint": "400649c8355f33e6c32fd51429b2480809c3fd5840a41df15a4c72c7815f753b"
+},
+{
+"in": "  k \u00e9= \n\n",
+"want": {
+"k \u00e9": ""
+},
+"fingerprint": "e3d8b9d7995210c2b6b41de385568fb6ae0749b3279e262af46b454401dcb8d6"
+},
+{
+"in": "  B=\t  \nexport B= \rB\u65e5\u672c\nexport A= \n",
+"want": {
+"B": "",
+"A": ""
+},
+"fingerprint": "7590e90d6f6a63fded556f3895005201758d654c7f3f20a344be12941cd7f5bc"
+},
+{
+"in": "  NVIDIA_API_KEY =#",
+"want": {
+"NVIDIA_API_KEY": "#"
+},
+"fingerprint": "18e86f7c2cace8e43534d7e2071707f2825ae6cd15668ad5a781f18c68ee0430"
+},
+{
+"in": "NVIDIA_API_KEY =\t\ud83d\ude00 #\ufeff\nk \u00e9==\f$\f\u65e5\u672c\u001c\\\n  A= \nexport k \u00e9 =\u00e9\n",
+"want": {
+"NVIDIA_API_KEY": "\ud83d\ude00",
+"k \u00e9": "\u00e9",
+"A": ""
+},
+"fingerprint": "08aeb7d783a92dd684250af25203db16c89512729f122ef29b3cd8d53a20324b"
+},
+{
+"in": "  NVIDIA_API_KEY=key=#=\r\u2028\nNVIDIA_API_KEY =\u2028\ufeff",
+"want": {
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "5b814f9d4a5700a476a0e39652dae85e9cafcf6b6f9d4bf73df6a92d36840c43"
+},
+{
+"in": "k \u00e9= key\n  A==  \u00e9\u00a0\nexport B =\u001c\u2028\u65e5\u672c\u001c\u00a0\\",
+"want": {
+"k \u00e9": "key",
+"A": "=  \u00e9",
+"B": ""
+},
+"fingerprint": "d1ccf9a8f4306dc00b4d8652fcda5a164fb7787fc33019a48a1b215001c7ca68"
+},
+{
+"in": "k \u00e9=\t\nexport k \u00e9 =\u00e9\u65e5\u672cexport key\n  B=A\u2028\n  B = #\n",
+"want": {
+"k \u00e9": "\u00e9\u65e5\u672cexport key",
+"B": "#"
+},
+"fingerprint": "40a96fda8632a06b21756c4f4676979bab24b064f551b171179da9cc849e7d8b"
+},
+{
+"in": "  B=='\nA=$\nB =\ufeffEXPORT \nexport =\nA==key=\n\u000b\nk \u00e9 =\u001c\"\tB",
+"want": {
+"B": "\ufeffEXPORT",
+"A": "=key=",
+"k \u00e9": ""
+},
+"fingerprint": "b933721d7eb584c0a1e542f3450870d672490933fbd5b7c6f241434735cd8fb1"
+},
+{
+"in": "  k \u00e9=\n  A =\u65e5\u672c\r\u000bBexport  #\nB =KEY_1\u3000\"'\r\n\nB=\nexport k \u00e9==\"v=\t\n",
+"want": {
+"k \u00e9": "=\"v=",
+"A": "\u65e5\u672c",
+"B": ""
+},
+"fingerprint": "7021cdbaa11dafbdbc6439bdad8c4b12acf2c003658797a55e11e883c3110563"
+},
+{
+"in": "export k \u00e9=\u00a0\\'A\n  k \u00e9==\ud83d\ude00\nk \u00e9 = \u65e5\u672c\u0085\\\nNVIDIA_API_KEY=\rA\u0085  =v\n  B =\u0085\u00a0A",
+"want": {
+"k \u00e9": "\u65e5\u672c",
+"NVIDIA_API_KEY": "",
+"B": ""
+},
+"fingerprint": "c347a89d0df5eeddca4e7797d97e997091c32214ba14bb99aa138a93e8a33b6f"
+},
+{
+"in": "export NVIDIA_API_KEY=\nexport B =\u00e9",
+"want": {
+"NVIDIA_API_KEY": "",
+"B": "\u00e9"
+},
+"fingerprint": "d74fc48b08720d4e6cfdd7dfa769a4498d79721c5fdfa25555a10df5df447f71"
+},
+{
+"in": "NVIDIA_API_KEY =  \u001c\u65e5\u672c#",
+"want": {
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "5b814f9d4a5700a476a0e39652dae85e9cafcf6b6f9d4bf73df6a92d36840c43"
+},
+{
+"in": "A= export Export  A\u000bkey\nexport B =\u00e9\nexport A= BA\u00e9\r\nexport B=EXPORT \u000b\u000b=A\r\n",
+"want": {
+"A": "BA\u00e9",
+"B": "EXPORT"
+},
+"fingerprint": "1870460cd564e7c4d8b35f1742d601c3035e7a21cc886e3a7183778b13693b00"
+},
+{
+"in": "  k \u00e9= v=\f\nexport A==\u65e5\u672c  KEY_1Export  \u001c\n  k \u00e9= B\r\n  NVIDIA_API_KEY= \ufeff$\u00e9",
+"want": {
+"k \u00e9": "B",
+"A": "=\u65e5\u672c  KEY_1Export",
+"NVIDIA_API_KEY": "\ufeff$\u00e9"
+},
+"fingerprint": "85cf83189dae7615fa262413a3d3d09638c4a6e20264b7150b3bd3f5a5eb4d28"
+},
+{
+"in": "  A =B\r\n\n  A==\fB\ud83d\ude00\nexport A=   #\t\u000b",
+"want": {
+"A": "#"
+},
+"fingerprint": "d814ad04647ca91bf0fca4e7f00efc5d9567501f32f1f996e3cb96ac29272317"
+},
+{
+"in": "k \u00e9=B\nk \u00e9= \\$A\nexport A=#\n#\\",
+"want": {
+"k \u00e9": "\\$A",
+"A": "#"
+},
+"fingerprint": "ca33b0d75711323d6fc63b1796bb8ebca5e1b77c32f2cb7cfc7d9192d51f9ca9"
+},
+{
+"in": "NVIDIA_API_KEY==\nA =",
+"want": {
+"NVIDIA_API_KEY": "=",
+"A": ""
+},
+"fingerprint": "cd49e02b071f28af94159c0690a4cd502aaba01d733192d507374870000248cd"
+},
+{
+"in": "  k \u00e9=\ud83d\ude00\nA==\u2028Export  \n\nk \u00e9 =\n",
+"want": {
+"k \u00e9": "",
+"A": "="
+},
+"fingerprint": "b13dff4aeaa0cfbb92a718a518217415c5b742865fad032ab17a194f199c5066"
+},
+{
+"in": "k \u00e9=\ud83d\ude00\"'\r\u00a0\u3000\nexport NVIDIA_API_KEY =\n  k \u00e9==EXPORT #= #\u001cExport  \nk \u00e9 =Export  export EXPORT \f\nNVIDIA_API_KEY= \n",
+"want": {
+"k \u00e9": "Export  export EXPORT",
+"NVIDIA_API_KEY": ""
+},
+"fingerprint": "5461c8dd4e62c69370f057405486e3f4579d23c988375cd2357c31576a52e26e"
+},
+{
+"in": "export NVIDIA_API_KEY==   'key\n",
+"want": {
+"NVIDIA_API_KEY": "=   'key"
+},
+"fingerprint": "b071bdd81fb4d08a66b1d6659852229e804bd5b0f6a51aedcceaab7559fc05e3"
+},
+{
+"in": "  A==\nexport k \u00e9==KEY_1 #=\u0085\n  k \u00e9 =\t",
+"want": {
+"A": "=",
+"k \u00e9": ""
+},
+"fingerprint": "b13dff4aeaa0cfbb92a718a518217415c5b742865fad032ab17a194f199c5066"
+},
+{
+"in": "export k \u00e9=\n  A ==Export  \u001c\n",
+"want": {
+"k \u00e9": "",
+"A": "=Export"
+},
+"fingerprint": "c52346271737059f0fec812eadf7f9ff8beca4d90d51e43e911e525ad9940104"
+}
+],
+"conv": {
+"int": [
+{
+"in": "0",
+"ok": true,
+"v": 0
+},
+{
+"in": "12",
+"ok": true,
+"v": 12
+},
+{
+"in": " 12 ",
+"ok": true,
+"v": 12
+},
+{
+"in": "+7",
+"ok": true,
+"v": 7
+},
+{
+"in": "-7",
+"ok": true,
+"v": -7
+},
+{
+"in": "1_000",
+"ok": true,
+"v": 1000
+},
+{
+"in": "1__0",
+"ok": false,
+"err": "invalid literal for int() with base 10: '1__0'"
+},
+{
+"in": "_1",
+"ok": false,
+"err": "invalid literal for int() with base 10: '_1'"
+},
+{
+"in": "1_",
+"ok": false,
+"err": "invalid literal for int() with base 10: '1_'"
+},
+{
+"in": "",
+"ok": false,
+"err": "invalid literal for int() with base 10: ''"
+},
+{
+"in": "  ",
+"ok": false,
+"err": "invalid literal for int() with base 10: '  '"
+},
+{
+"in": "abc",
+"ok": false,
+"err": "invalid literal for int() with base 10: 'abc'"
+},
+{
+"in": "1.5",
+"ok": false,
+"err": "invalid literal for int() with base 10: '1.5'"
+},
+{
+"in": "0x10",
+"ok": false,
+"err": "invalid literal for int() with base 10: '0x10'"
+},
+{
+"in": "\u0663",
+"ok": true,
+"v": 3
+},
+{
+"in": "\uff11\uff12",
+"ok": true,
+"v": 12
+},
+{
+"in": "9223372036854775807",
+"ok": true,
+"v": 9223372036854775807
+},
+{
+"in": "99999999999999999999",
+"ok": true,
+"v": 99999999999999999999
+},
+{
+"in": "+ 1",
+"ok": false,
+"err": "invalid literal for int() with base 10: '+ 1'"
+},
+{
+"in": "--1",
+"ok": false,
+"err": "invalid literal for int() with base 10: '--1'"
+},
+{
+"in": "1e3",
+"ok": false,
+"err": "invalid literal for int() with base 10: '1e3'"
+},
+{
+"in": "12\n",
+"ok": true,
+"v": 12
+},
+{
+"in": "\t5\t",
+"ok": true,
+"v": 5
+},
+{
+"in": "\u00a05",
+"ok": true,
+"v": 5
+}
+],
+"float": [
+{
+"in": "0",
+"ok": true,
+"v": "0.0"
+},
+{
+"in": "1.5",
+"ok": true,
+"v": "1.5"
+},
+{
+"in": " 2.25 ",
+"ok": true,
+"v": "2.25"
+},
+{
+"in": "+.5",
+"ok": true,
+"v": "0.5"
+},
+{
+"in": "-.5e3",
+"ok": true,
+"v": "-500.0"
+},
+{
+"in": "1e400",
+"ok": true,
+"v": "inf"
+},
+{
+"in": "1_0.5",
+"ok": true,
+"v": "10.5"
+},
+{
+"in": "1__0",
+"ok": false,
+"err": "could not convert string to float: '1__0'"
+},
+{
+"in": "",
+"ok": false,
+"err": "could not convert string to float: ''"
+},
+{
+"in": "abc",
+"ok": false,
+"err": "could not convert string to float: 'abc'"
+},
+{
+"in": "nan",
+"ok": true,
+"v": "nan"
+},
+{
+"in": "NaN",
+"ok": true,
+"v": "nan"
+},
+{
+"in": "-nan",
+"ok": true,
+"v": "nan"
+},
+{
+"in": "inf",
+"ok": true,
+"v": "inf"
+},
+{
+"in": "-Infinity",
+"ok": true,
+"v": "-inf"
+},
+{
+"in": "+INF",
+"ok": true,
+"v": "inf"
+},
+{
+"in": "infinit",
+"ok": false,
+"err": "could not convert string to float: 'infinit'"
+},
+{
+"in": "1e",
+"ok": false,
+"err": "could not convert string to float: '1e'"
+},
+{
+"in": "e5",
+"ok": false,
+"err": "could not convert string to float: 'e5'"
+},
+{
+"in": ".",
+"ok": false,
+"err": "could not convert string to float: '.'"
+},
+{
+"in": "1.",
+"ok": true,
+"v": "1.0"
+},
+{
+"in": "1_.5",
+"ok": false,
+"err": "could not convert string to float: '1_.5'"
+},
+{
+"in": "0x1p3",
+"ok": false,
+"err": "could not convert string to float: '0x1p3'"
+},
+{
+"in": "\uff11.\uff15",
+"ok": true,
+"v": "1.5"
+},
+{
+"in": "1,5",
+"ok": false,
+"err": "could not convert string to float: '1,5'"
+},
+{
+"in": "  7  ",
+"ok": true,
+"v": "7.0"
+},
+{
+"in": "3.0e-2",
+"ok": true,
+"v": "0.03"
+},
+{
+"in": "1E5",
+"ok": true,
+"v": "100000.0"
+},
+{
+"in": "--1",
+"ok": false,
+"err": "could not convert string to float: '--1'"
+},
+{
+"in": "+-1",
+"ok": false,
+"err": "could not convert string to float: '+-1'"
+},
+{
+"in": "nan1",
+"ok": false,
+"err": "could not convert string to float: 'nan1'"
+}
+]
+}
+}

@@ -1,0 +1,62 @@
+== idx_req_key
+CREATE INDEX idx_req_key   ON requests(key_label)
+== idx_req_model
+CREATE INDEX idx_req_model ON requests(model)
+== idx_req_status
+CREATE INDEX idx_req_status ON requests(status_code)
+== idx_req_ts
+CREATE INDEX idx_req_ts    ON requests(ts)
+== idx_req_ts_key
+CREATE INDEX idx_req_ts_key ON requests(ts, key_label)
+== idx_req_ts_latency
+CREATE INDEX idx_req_ts_latency ON requests(ts, latency_ms)
+== idx_req_ts_model
+CREATE INDEX idx_req_ts_model ON requests(ts, model)
+== idx_rl_key
+CREATE INDEX idx_rl_key    ON rate_limit_events(key_label)
+== idx_rl_model
+CREATE INDEX idx_rl_model  ON rate_limit_events(model)
+== idx_rl_ts
+CREATE INDEX idx_rl_ts     ON rate_limit_events(ts)
+== model_status
+CREATE TABLE model_status (
+                model       TEXT PRIMARY KEY,
+                ok          INTEGER,
+                last_status INTEGER,
+                reason      TEXT,
+                endpoint    TEXT,
+                checked_at  REAL
+            )
+== rate_limit_events
+CREATE TABLE rate_limit_events (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts             REAL NOT NULL,
+                key_label      TEXT,
+                model          TEXT,
+                retry_after_s  INTEGER,
+                detected_limit INTEGER,
+                rotated_to     TEXT,
+                scope          TEXT DEFAULT 'key',
+                observed_rpm   INTEGER
+            )
+== requests
+CREATE TABLE requests (
+                id                INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts                REAL    NOT NULL,
+                method            TEXT,
+                path              TEXT,
+                model             TEXT,
+                key_label         TEXT,
+                streaming         INTEGER DEFAULT 0,
+                status_code       INTEGER,
+                latency_ms        REAL    DEFAULT 0,
+                prompt_tokens     INTEGER DEFAULT 0,
+                completion_tokens INTEGER DEFAULT 0,
+                cached_tokens     INTEGER DEFAULT 0,
+                total_tokens      INTEGER DEFAULT 0,
+                was_rate_limited  INTEGER DEFAULT 0,
+                retries           INTEGER DEFAULT 0,
+                request_bytes     INTEGER DEFAULT 0,
+                pacing_ms         REAL    DEFAULT 0,
+                ttft_ms           REAL    DEFAULT 0
+            )

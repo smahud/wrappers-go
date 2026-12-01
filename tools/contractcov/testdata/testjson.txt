@@ -1,0 +1,16 @@
+go: downloading something
+{"Action":"run","Package":"x/a","Test":"TestC_AUTH_001_bearer"}
+{"Action":"pass","Package":"x/a","Test":"TestC_AUTH_001_bearer","Elapsed":0}
+{"Action":"run","Package":"x/a","Test":"TestC_AUTH_002_AUTH_003_multi"}
+{"Action":"pass","Package":"x/a","Test":"TestC_AUTH_002_AUTH_003_multi","Elapsed":0}
+{"Action":"run","Package":"x/a","Test":"TestMatrix"}
+{"Action":"run","Package":"x/a","Test":"TestMatrix/HOT-001/case"}
+{"Action":"fail","Package":"x/a","Test":"TestMatrix/HOT-001/case","Elapsed":0}
+{"Action":"fail","Package":"x/a","Test":"TestMatrix","Elapsed":0}
+{"Action":"skip","Package":"x/a","Test":"TestC_HOT_002_skipped","Elapsed":0}
+{"Action":"pass","Package":"x/a","Test":"TestC_HOT_003_waived_but_tested","Elapsed":0}
+{"Action":"pass","Package":"x/a","Test":"TestC_AUTH_999_typo","Elapsed":0}
+{"Action":"pass","Package":"x/a","Test":"TestC_DEPLOY_007_guard","Elapsed":0}
+{"Action":"fail","Package":"x/a","Elapsed":0.1}
+{"Action":"fail","Package":"x/broken","Elapsed":0}
+FAIL

@@ -1,0 +1,13 @@
+[
+  {"area": "a1", "contracts": [
+    {"id": "AUTH-001", "title": "t1", "severity": "critical"},
+    {"id": "AUTH-002", "title": "t2", "severity": "high"},
+    {"id": "AUTH-003", "title": "t3", "severity": "high"},
+    {"id": "AUTH-004", "title": "t4", "severity": "low"}]},
+  {"area": "a2", "contracts": [
+    {"id": "HOT-001", "title": "t5", "severity": "high"},
+    {"id": "HOT-002", "title": "t6", "severity": "high"},
+    {"id": "HOT-003", "title": "t7", "severity": "high"},
+    {"id": "DEPLOY-007", "title": "t8", "severity": "medium"},
+    {"id": "DEPLOY-021", "title": "t9", "severity": "low"}]}
+]

@@ -1,0 +1,80 @@
+{
+  "wp": "WP03",
+  "waivers": [
+    {
+      "id": "HOT-023",
+      "kind": "equivalence",
+      "summary": "The apply hook (pool.Sync) runs synchronously inside the reload, before the generation is published and before the new env View is stored. The Python reference schedules the pool sync fire-and-forget (run_coroutine_threadsafe, never awaited), so its generation can advance before the pool is synced.",
+      "observable_difference": "None over HTTP: a request after the reload sees either the old or the new pool in both implementations; the Go order is stricter (a published generation implies a synced pool). Error isolation is kept: a failing callback is logged \"[env] reload callback failed: ...\" and never fails the reload (CallbackSet).",
+      "evidence": [
+        "internal/envfile TestC_HOT_023_apply_hook_is_synchronous_with_error_isolation"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4 and 6.5 (owner approved design 2026-12-01)"
+    },
+    {
+      "id": "HOT-007",
+      "kind": "equivalence",
+      "summary": "Ownership reconciliation is applied to an immutable envfile.View overlay published through atomic.Pointer instead of mutating os.environ (design D7). The reconcile rules are identical: file values override, removed lines delete the variable only while its value still equals the last applied file value, foreign-changed and never-owned variables are untouched; the process environment itself is never mutated after boot.",
+      "observable_difference": "None for wrapper behaviour: call-time variables are read through envfile.Current().Get, so BEARER_TOKEN rotation/revocation is effective on the next request. Child processes spawned by a wrapper would not see reloaded variables (the original has no such child).",
+      "evidence": [
+        "internal/envfile TestC_HOT_007_reconcile_ownership_rules",
+        "internal/envfile TestC_HOT_033_bearer_token_rotation_is_live"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4 and 6.5 (owner approved design 2026-12-01)"
+    },
+    {
+      "id": "CONTRACT-037",
+      "kind": "equivalence",
+      "summary": "Same equivalence as HOT-007/HOT-023 for the umbrella hot-swap contract: overlay environment instead of os.environ, synchronous apply instead of fire-and-forget, fsnotify (reported as watcher \"watchdog\") instead of the Python watchdog library.",
+      "observable_difference": "None over HTTP; status() is exposed in-process only, as in the original.",
+      "evidence": [
+        "internal/envfile TestC_CONTRACT_037_api_key_hot_swap_without_restart"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4 (owner approved design 2026-12-01)"
+    },
+    {
+      "id": "HOT-025",
+      "kind": "equivalence",
+      "summary": "Event filtering follows the contract: modified/created/deleted of the watched path and the destination of a move count, siblings are ignored and moving the watched file away (source side only) does not trigger. fsnotify reports an atomic rename onto the watched path as a create event for that path and the rename-away as a rename event on the old name, which is dropped.",
+      "observable_difference": "Attribute-only changes (touch) are reported by inotify as modifications in both implementations. Platform-specific event coalescing in the kernel watcher may merge bursts differently than the watchdog library; the debounce makes the reload count observably the same.",
+      "evidence": [
+        "internal/envfile TestC_HOT_025_event_handling_which_events_and_path"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4 (owner approved design 2026-12-01)"
+    },
+    {
+      "id": "HOT-026",
+      "kind": "equivalence",
+      "summary": "Debounce: a one-shot timer armed by the first relevant event coalesces the burst into one reload; events after it fired re-arm. The original polls a pending flag every debounce and sleeps one more debounce (0.25-0.75 s typical latency); the Go latency is at most one debounce. Both stay far below the 5 s bound.",
+      "observable_difference": "Slightly lower reload latency; the number of reloads for a burst is the same or smaller.",
+      "evidence": [
+        "internal/envfile TestC_HOT_026_debounce_coalesces_bursts_and_bounds_latency"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4 (owner approved design 2026-12-01)"
+    },
+    {
+      "id": "AUTH-042",
+      "kind": "partial",
+      "partial": true,
+      "summary": "WP03 proves only the bind half of AUTH-042: default host per wrapper (nvidia/nous 127.0.0.1, openrouter 0.0.0.0), default ports 9101/9102/9103/9200, and the --host/--port > LISTEN_*/MODEL_REGISTRY_* > default precedence (internal/app TestAUTH_042_bind_half_default_bind_exposure_per_wrapper). The routes half is not asserted in WP03.",
+      "remaining_halves": "GET /docs, /redoc, /openapi.json: not served on nvidia (docs_url/redoc_url/openapi_url=None, falls into auth/404), served unauthenticated on nous, 401 without a token and 200 with one on openrouter. Owners: WP24 (nvidia route table), WP22 (nous), WP23 (openrouter), on top of the WP06 auth middleware. Each must carry its own TestC_AUTH_042_* test before the final gate.",
+      "observable_difference": "None for the bind half; the routes half is simply outside WP03 (the runtime shell registers no routes).",
+      "evidence": [
+        "internal/app TestAUTH_042_bind_half_default_bind_exposure_per_wrapper"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.2 (AUTH-042 assigned to WP03 for the bind defaults); partial split recorded after the WP03 review"
+    },
+    {
+      "id": "AUTH-045",
+      "kind": "partial",
+      "partial": true,
+      "summary": "WP03 proves only the message-text half of AUTH-045: logx exposes the exact auth, management and body-guard log lines (no token argument exists) and the logger adds nothing to them (internal/logx TestAUTH_045_message_text_half_log_lines_carry_no_secrets). Nothing in WP03 emits these lines on a failing request.",
+      "remaining_halves": "A failing auth / non-loopback management / non-object body request must log the corresponding line and never the client token. Owners: WP06 (httpx auth and body guard), WP15 (openrouter management), WP22, WP23, WP24 (per-wrapper stacks). Each must assert it with captured logs in a TestC_AUTH_045_* test before the final gate.",
+      "observable_difference": "None for the message half; the emission half is outside WP03 (middleware belongs to other work packages).",
+      "evidence": [
+        "internal/logx TestAUTH_045_message_text_half_log_lines_carry_no_secrets"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.2 (AUTH-045 assigned to WP03 for the log builders); partial split recorded after the WP03 review"
+    }
+  ]
+}
