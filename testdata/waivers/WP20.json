@@ -1,0 +1,9 @@
+{
+  "waivers": [
+    {
+      "id": "DASHBOARD-036",
+      "reason": "Coarena removed per owner decision (excluded forever)",
+      "owner_approval": "Q3/Q7 confirmed in design resolutions"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "WP19-chat-completions-stream-guard",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": true,
+  "auth": "valid",
+  "env": {
+    "BEARER_TOKEN": "test-token",
+    "NVIDIA_API_KEY_1": "fake-nvidia-k1"
+  },
+  "upstream": {
+    "mode": "echo"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "model": "nvidia/nv-embedqa",
+      "messages": [{"role": "user", "content": "Hello"}],
+      "stream": true
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body_contains": ["does not support streaming", "invalid_request_error"]
+  },
+  "contracts": ["NVIDIA-033", "STREAMING-045"]
+}

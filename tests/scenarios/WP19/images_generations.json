@@ -1,0 +1,31 @@
+{
+  "id": "WP19-images-generations",
+  "provider": "nvidia",
+  "surface": "images_generations",
+  "stream": false,
+  "auth": "valid",
+  "env": {
+    "BEARER_TOKEN": "test-token",
+    "NVIDIA_API_KEY_1": "fake-nvidia-k1"
+  },
+  "upstream": {
+    "mode": "echo"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/v1/images/generations",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "model": "black-forest-labs/flux.1-dev",
+      "prompt": "a cat"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body_contains": ["data", "url"]
+  },
+  "contracts": ["NVIDIA-038"]
+}

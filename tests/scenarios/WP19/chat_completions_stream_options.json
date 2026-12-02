@@ -1,0 +1,33 @@
+{
+  "id": "WP19-chat-completions-stream-options",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": true,
+  "auth": "valid",
+  "env": {
+    "BEARER_TOKEN": "test-token",
+    "NVIDIA_API_KEY_1": "fake-nvidia-k1",
+    "NVIDIA_STREAM_USAGE_TELEMETRY": "1"
+  },
+  "upstream": {
+    "mode": "echo"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "model": "test-model",
+      "messages": [{"role": "user", "content": "Hello"}],
+      "stream": true
+    }
+  },
+  "expect": {
+    "status": 200,
+    "upstream_request_body_contains": ["stream_options", "include_usage"]
+  },
+  "contracts": ["STREAMING-046"]
+}

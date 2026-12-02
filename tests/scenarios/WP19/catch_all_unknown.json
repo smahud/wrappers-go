@@ -1,0 +1,28 @@
+{
+  "id": "WP19-catch-all-unknown",
+  "provider": "nvidia",
+  "surface": "catch_all",
+  "stream": false,
+  "auth": "valid",
+  "env": {
+    "BEARER_TOKEN": "test-token",
+    "NVIDIA_API_KEY_1": "fake-nvidia-k1"
+  },
+  "upstream": {
+    "mode": "echo"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/v1/unknown",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Content-Type": "application/json"
+    },
+    "body": {}
+  },
+  "expect": {
+    "status": 404,
+    "body_contains": ["Unknown endpoint", "invalid_request_error"]
+  },
+  "contracts": ["NVIDIA-040"]
+}

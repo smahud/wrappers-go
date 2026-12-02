@@ -1,0 +1,30 @@
+{
+  "id": "WP20_messages_basic",
+  "description": "Basic /v1/messages request with Anthropic format",
+  "provider": "nvidia",
+  "surface": "messages",
+  "stream": false,
+  "auth": "valid",
+  "key_state": "1 key",
+  "upstream_mock": "echo",
+  "request": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer test-token"
+    },
+    "body": {
+      "model": "claude-3-sonnet",
+      "max_tokens": 100,
+      "messages": [
+        {"role": "user", "content": "Hello"}
+      ]
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body_contains": ["id", "type", "role", "content", "model", "stop_reason", "usage"]
+  },
+  "contracts": ["NVIDIA-019", "NVIDIA-020", "NVIDIA-021", "TRANSLATIONS-020", "TRANSLATIONS-021", "CONTRACT-046"]
+}

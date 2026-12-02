@@ -1,0 +1,31 @@
+{
+  "id": "WP20_responses_streaming",
+  "description": "Streaming /v1/responses request",
+  "provider": "nvidia",
+  "surface": "responses",
+  "stream": true,
+  "auth": "valid",
+  "key_state": "1 key",
+  "upstream_mock": "responses_slow",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer test-token",
+      "accept": "text/event-stream"
+    },
+    "body": {
+      "model": "gpt-4o",
+      "input": "Hello",
+      "max_output_tokens": 100,
+      "stream": true
+    }
+  },
+  "expected": {
+    "status": 200,
+    "content_type": "text/event-stream",
+    "sse_events": ["response.created", "response.in_progress", "response.output_item.added", "response.content_part.added", "response.output_text.delta", "response.output_text.done", "response.output_item.done", "response.completed", "[DONE]"]
+  },
+  "contracts": ["STREAMING-026", "STREAMING-027", "RESPONSES-009", "RESPONSES-021", "RESPONSES-022", "TRANSLATIONS-035"]
+}

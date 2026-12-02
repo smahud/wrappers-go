@@ -1,0 +1,29 @@
+{
+  "id": "WP20_responses_continuation",
+  "description": "/v1/responses with previous_response_id for conversation continuation",
+  "provider": "nvidia",
+  "surface": "responses",
+  "stream": false,
+  "auth": "valid",
+  "key_state": "1 key",
+  "upstream_mock": "responses_echo",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer test-token"
+    },
+    "body": {
+      "model": "gpt-4o",
+      "input": "What is the capital of France?",
+      "previous_response_id": "resp_previous_turn",
+      "max_output_tokens": 100
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body_contains": ["id", "object", "status", "output", "usage"]
+  },
+  "contracts": ["RESPONSES-013", "RESPONSES-014", "RESPONSES-015", "RESPONSES-016", "RESPONSES-017", "RESPONSES-023", "TRANSLATIONS-037", "TRANSLATIONS-038"]
+}

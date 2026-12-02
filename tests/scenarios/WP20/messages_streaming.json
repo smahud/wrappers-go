@@ -1,0 +1,33 @@
+{
+  "id": "WP20_messages_streaming",
+  "description": "Streaming /v1/messages request with Anthropic format",
+  "provider": "nvidia",
+  "surface": "messages",
+  "stream": true,
+  "auth": "valid",
+  "key_state": "1 key",
+  "upstream_mock": "slow",
+  "request": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer test-token",
+      "accept": "text/event-stream"
+    },
+    "body": {
+      "model": "claude-3-sonnet",
+      "max_tokens": 100,
+      "messages": [
+        {"role": "user", "content": "Hello"}
+      ],
+      "stream": true
+    }
+  },
+  "expected": {
+    "status": 200,
+    "content_type": "text/event-stream",
+    "sse_events": ["message_start", "content_block_start", "content_block_delta", "content_block_stop", "message_delta", "message_stop"]
+  },
+  "contracts": ["STREAMING-021", "STREAMING-022", "STREAMING-023", "STREAMING-024", "STREAMING-025", "TRANSLATIONS-024", "TRANSLATIONS-025"]
+}

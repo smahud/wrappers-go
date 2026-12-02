@@ -1,0 +1,31 @@
+{
+  "id": "WP20_messages_thinking",
+  "description": "/v1/messages request with thinking enabled",
+  "provider": "nvidia",
+  "surface": "messages",
+  "stream": false,
+  "auth": "valid",
+  "key_state": "1 key",
+  "upstream_mock": "reasoning",
+  "request": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer test-token"
+    },
+    "body": {
+      "model": "claude-3-sonnet",
+      "max_tokens": 1000,
+      "thinking": {"type": "enabled", "budget_tokens": 1000},
+      "messages": [
+        {"role": "user", "content": "Think about this problem step by step"}
+      ]
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body_contains": ["thinking", "signature"]
+  },
+  "contracts": ["NVIDIA-029", "TRANSLATIONS-023", "STREAMING-022"]
+}

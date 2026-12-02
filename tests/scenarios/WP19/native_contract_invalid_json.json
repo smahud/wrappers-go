@@ -1,0 +1,28 @@
+{
+  "id": "WP19-native-contract-invalid-json",
+  "provider": "nvidia",
+  "surface": "native_contract",
+  "stream": false,
+  "auth": "valid",
+  "env": {
+    "BEARER_TOKEN": "test-token",
+    "NVIDIA_API_KEY_1": "fake-nvidia-k1"
+  },
+  "upstream": {
+    "mode": "echo"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/v1/native/test/model",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Content-Type": "application/json"
+    },
+    "body": "{invalid"
+  },
+  "expect": {
+    "status": 400,
+    "body_contains": ["INVALID_NATIVE_JSON", "invalid_request_error"]
+  },
+  "contracts": ["NVIDIA-039"]
+}

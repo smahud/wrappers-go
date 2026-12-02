@@ -1,0 +1,31 @@
+{
+  "id": "WP19-embeddings-string-input",
+  "provider": "nvidia",
+  "surface": "embeddings",
+  "stream": false,
+  "auth": "valid",
+  "env": {
+    "BEARER_TOKEN": "test-token",
+    "NVIDIA_API_KEY_1": "fake-nvidia-k1"
+  },
+  "upstream": {
+    "mode": "echo"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/v1/embeddings",
+    "headers": {
+      "Authorization": "Bearer test-token",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "model": "nvidia/nv-embedqa",
+      "input": "hello world"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body_contains": ["data", "embedding", "usage"]
+  },
+  "contracts": ["NVIDIA-036", "CONTRACT-005"]
+}

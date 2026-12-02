@@ -1,0 +1,28 @@
+{
+  "id": "WP20_responses_basic",
+  "description": "Basic /v1/responses request (native-first)",
+  "provider": "nvidia",
+  "surface": "responses",
+  "stream": false,
+  "auth": "valid",
+  "key_state": "1 key",
+  "upstream_mock": "responses_echo",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer test-token"
+    },
+    "body": {
+      "model": "gpt-4o",
+      "input": "Hello",
+      "max_output_tokens": 100
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body_contains": ["id", "object", "status", "output", "usage"]
+  },
+  "contracts": ["NVIDIA-034", "NVIDIA-035", "RESPONSES-008", "RESPONSES-013", "RESPONSES-018", "CONTRACT-055"]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "WP20_responses_fallback",
+  "description": "/v1/responses fallback to Chat adapter when native unsupported",
+  "provider": "nvidia",
+  "surface": "responses",
+  "stream": false,
+  "auth": "valid",
+  "key_state": "1 key",
+  "upstream_mock": "responses_404_then_chat_echo",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer test-token"
+    },
+    "body": {
+      "model": "unsupported-model",
+      "input": "Hello",
+      "max_output_tokens": 100
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body_contains": ["id", "object", "status", "output", "usage"],
+    "fallback_used": true
+  },
+  "contracts": ["NVIDIA-034", "NVIDIA-035", "RESPONSES-010", "RESPONSES-011", "TRANSLATIONS-032", "TRANSLATIONS-033", "TRANSLATIONS-034"]
+}
