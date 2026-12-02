@@ -1,0 +1,55 @@
+[
+ {
+  "id": "wp15-openrouter-mgmt-auth-401",
+  "title": "management routes always authenticate: no credential and a wrong credential are 401 with WWW-Authenticate",
+  "contracts_touched": ["AUTH-014", "OPENROUTER-007", "CONTRACT-030"],
+  "service": "openrouter",
+  "surface": "management",
+  "keys": 1,
+  "compare": {"headers": ["content-type", "www-authenticate"], "byte_exact": true},
+  "requests": [
+   {"name": "list-no-auth", "method": "POST", "path": "/openrouter/keys/list", "auth": "none", "json": {}},
+   {"name": "list-wrong-token", "method": "POST", "path": "/openrouter/keys/list", "auth": "invalid", "json": {}},
+   {"name": "get-no-auth", "method": "GET", "path": "/openrouter/keys/abc", "auth": "none"},
+   {"name": "usage-wrong-token", "method": "GET", "path": "/openrouter/keys/usage", "auth": "invalid"},
+   {"name": "patch-no-auth", "method": "PATCH", "path": "/openrouter/keys/abc", "auth": "none", "json": {"name": "x"}},
+   {"name": "delete-wrong-token", "method": "DELETE", "path": "/openrouter/keys/abc", "auth": "x-api-key-invalid"},
+   {"name": "rotate-no-auth", "method": "POST", "path": "/openrouter/keys/rotate", "auth": "none", "json": {"old_key_hash": "h"}}
+  ]
+ },
+ {
+  "id": "wp15-openrouter-mgmt-disable-auth-does-not-open",
+  "title": "DISABLE_AUTH=true never opens the management surface",
+  "contracts_touched": ["AUTH-014", "OPENROUTER-007", "CONTRACT-030"],
+  "service": "openrouter",
+  "surface": "management",
+  "keys": 1,
+  "env": {"DISABLE_AUTH": "true", "REQUIRE_AUTH": "false"},
+  "compare": {"headers": ["content-type", "www-authenticate"], "byte_exact": true},
+  "requests": [
+   {"name": "create-no-auth", "method": "POST", "path": "/openrouter/keys/create", "auth": "none", "json": {"name": "n"}},
+   {"name": "get-no-auth", "method": "GET", "path": "/openrouter/keys/abc", "auth": "none"}
+  ]
+ },
+ {
+  "id": "wp15-openrouter-mgmt-not-enabled-and-400",
+  "title": "after auth: handler answers with bare string errors (501 not enabled, 400 old_key_hash required); /openrouter without slash is not management",
+  "contracts_touched": ["AUTH-014", "OPENROUTER-043", "OPENROUTER-045"],
+  "service": "openrouter",
+  "surface": "management",
+  "keys": 1,
+  "compare": {"headers": ["content-type"], "byte_exact": true},
+  "requests": [
+   {"name": "list", "method": "POST", "path": "/openrouter/keys/list", "json": {}},
+   {"name": "create", "method": "POST", "path": "/openrouter/keys/create", "json": {"name": "n", "limit": 5}},
+   {"name": "get", "method": "GET", "path": "/openrouter/keys/abc"},
+   {"name": "usage", "method": "GET", "path": "/openrouter/keys/usage"},
+   {"name": "patch", "method": "PATCH", "path": "/openrouter/keys/abc", "json": {"disabled": true}},
+   {"name": "delete", "method": "DELETE", "path": "/openrouter/keys/abc"},
+   {"name": "rotate-ok-body", "method": "POST", "path": "/openrouter/keys/rotate", "json": {"old_key_hash": "h"}},
+   {"name": "rotate-no-hash", "method": "POST", "path": "/openrouter/keys/rotate", "json": {"new_name": "x"}},
+   {"name": "no-slash", "method": "POST", "path": "/openrouter", "auth": "none", "json": {}},
+   {"name": "put-not-allowed", "method": "PUT", "path": "/openrouter/keys/abc", "json": {}}
+  ]
+ }
+]

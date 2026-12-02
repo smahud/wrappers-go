@@ -1,0 +1,55 @@
+{
+  "wp": "WP14",
+  "waivers": [
+    {
+      "id": "DASHBOARD-036",
+      "kind": "owner_decision",
+      "partial": true,
+      "summary": "The reference wrappers.json lists a production-flagged entry for the excluded provider on port 9107 and the reference tests expect it in the active tuple. Owner decision: that provider is excluded forever, so the Go wrappers.json fixture and the dashboard never list, probe or render it. The dashboard derives its active set purely from wrappers.json, so the exclusion is data; the embedded reference index.html never mentions the provider, so the page needed no edit. The kept part of the contract (model-registry is an active internal service that is probed with the eight wrapper probes and counted as internal_active; production-flagged entries are the active set) is asserted by TestC_DASHBOARD_036.",
+      "observable_difference": "No card, probe or count for the excluded provider; counts.active is 4 instead of 5 on the reference layout.",
+      "evidence": [
+        "internal/svc/dashboardd TestC_DASHBOARD_036_active_set_has_registry_internal_and_no_coarena",
+        "internal/svc/dashboardd TestC_DEPLOY_055_unified_dashboard_service_over_the_reference_layout",
+        "internal/svc/dashboardd TestC_DASHBOARD_005_embedded_page_is_the_reference_and_not_the_placeholder",
+        "internal/scope TestC_CONTRACT_001_active_scope_is_wrappers_json_status_and_coarena_is_absent"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4 and section 8 Q3 (Coarena off forever, remove it entirely)"
+    },
+    {
+      "id": "DASHBOARD-019",
+      "kind": "owner_decision",
+      "partial": true,
+      "summary": "blackbox and opencode are shown only as metadata cards built from wrappers.json (status pending, readiness not_probed, no endpoint, no telemetry, no key_summary, no model_policy). The binary contains no code for either provider and the dashboard never opens a provider directory or file. This is exactly the reference behaviour for pending entries; the waiver records that the frozen providers have no implementation behind the cards.",
+      "observable_difference": "None on the wire: pending cards are metadata-only in the reference too.",
+      "evidence": [
+        "internal/svc/dashboardd TestC_DASHBOARD_019_pending_cards_are_metadata_only",
+        "internal/svc/dashboardd TestC_DASHBOARD_001_imports_no_inference_package"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4 (blackbox and opencode frozen, pending metadata only)"
+    },
+    {
+      "id": "DASHBOARD-005",
+      "kind": "improvement",
+      "partial": true,
+      "summary": "index.html is embedded with go:embed and served from memory instead of being re-read from disk on every request. The bytes are the reference page unchanged (sha256 golden in TestC_DASHBOARD_005_embedded_page_is_the_reference_and_not_the_placeholder). Updating the page needs a rebuild and restart (redeploy). The 503 gate on an unusable wrappers.json before the page is served is kept.",
+      "observable_difference": "A page edited on disk after deploy is not picked up until the binary is rebuilt; no request-visible difference otherwise.",
+      "evidence": [
+        "internal/svc/dashboardd TestC_DASHBOARD_005_home_and_dashboard_serve_the_embedded_page",
+        "internal/svc/dashboardd TestC_DASHBOARD_005_page_is_served_from_memory_not_disk",
+        "internal/svc/dashboardd TestC_DASHBOARD_005_embedded_page_is_the_reference_and_not_the_placeholder"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 6.4, 6.5 and D15 (embedded dashboard HTML instead of disk re-read)"
+    },
+    {
+      "id": "DASHBOARD-006",
+      "kind": "contract_sanctioned_drop",
+      "partial": true,
+      "summary": "The FastAPI default documentation routes (/docs, /redoc, /openapi.json) are not served; they answer 404 {\"detail\":\"Not Found\"}. The contract row itself states they are low priority and may be dropped deliberately. Everything else of DASHBOARD-006 (the {\"detail\":...} error shape, 404/405 with an Allow header, no HEAD, no slash redirect) is asserted by TestC_DASHBOARD_006.",
+      "observable_difference": "GET /docs, /redoc and /openapi.json are 404 instead of the generated FastAPI documentation.",
+      "evidence": [
+        "internal/svc/dashboardd TestC_DASHBOARD_006_error_shape_404_405_no_head_no_slash_redirect"
+      ],
+      "owner_approval": "report/G1_ORIGINAL_CONTRACT_MATRIX.md DASHBOARD-006 (\"low priority; may be dropped deliberately\") and docs/architecture/CORE_V2_DESIGN.md section 8 Q8"
+    }
+  ]
+}

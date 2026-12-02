@@ -1,0 +1,58 @@
+{
+  "wrappers": {
+    "nvidia-python": {
+      "port": 9101,
+      "upstream": "NVIDIA NIM",
+      "status": "production",
+      "supports": ["openai_chat", "openai_responses", "anthropic_messages"],
+      "dashboard_stream": "polling",
+      "client_qualification": {"verified_model": "fake-model-a"}
+    },
+    "nous": {
+      "port": 9102,
+      "upstream": "Nous Research",
+      "status": "production",
+      "supports": ["openai_chat", "openai_responses", "anthropic_messages"],
+      "dashboard_stream": "polling"
+    },
+    "openrouter": {
+      "port": 9103,
+      "upstream": "OpenRouter",
+      "status": "production",
+      "management_api": true,
+      "supports": ["openai_chat", "openai_responses", "anthropic_messages"],
+      "dashboard_stream": "polling"
+    },
+    "opencode": {
+      "port": 9104,
+      "upstream": "OpenCode",
+      "status": "pending",
+      "maintenance": "frozen"
+    },
+    "blackbox": {
+      "port": 9105,
+      "upstream": "BLACKBOX AI",
+      "status": "pending",
+      "maintenance": "frozen"
+    },
+    "model-registry": {
+      "port": 9200,
+      "upstream": "internal",
+      "status": "production",
+      "service_kind": "internal",
+      "supports": ["model_registry", "call_plan", "catalog_sync"],
+      "dashboard_stream": "polling"
+    }
+  },
+  "metadata": {
+    "production_scope": ["nvidia-python", "nous", "openrouter", "model-registry"],
+    "pending_wrappers": ["opencode", "blackbox"]
+  },
+  "dashboard": {
+    "status": "production",
+    "port": 9106,
+    "module": "app",
+    "structure": "control_service",
+    "single_operational_dashboard": true
+  }
+}
