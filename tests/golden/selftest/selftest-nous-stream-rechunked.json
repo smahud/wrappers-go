@@ -1,0 +1,55 @@
+{
+ "scenario": "selftest-nous-stream-rechunked",
+ "hash": "54bf62a272df8c22b4f2ca99f169fc361877ec66d36fea0017328466bc17f079",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:38Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "sse",
+    "status": 200,
+    "header": {
+     "cache-control": [
+      "no-cache"
+     ],
+     "content-type": [
+      "text/event-stream"
+     ],
+     "x-accel-buffering": [
+      "no"
+     ],
+     "x-process-time": [
+      "5.50ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "data: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hello \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"from mock upstream.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 7, \"total_tokens\": 18}}\n\ndata: [DONE]\n\n"
+   }
+  ],
+  "upstream": [
+   {
+    "seq": 1,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "text/event-stream"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"stream\": true, \"tags\": [\"product=wrapper-nous\", \"client=wrapper-nous\", \"user=wrapper-nous\"]}",
+    "mode": "normal",
+    "status": 200
+   }
+  ]
+ }
+}

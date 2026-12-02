@@ -1,0 +1,88 @@
+{
+ "scenario": "selftest-nous-chat",
+ "hash": "ced1b4727fa345f6cfd6ffc7f74fb484bd4b78b379aee9e6c8077c5ed2399dfb",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:38Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "json",
+    "status": 200,
+    "header": {
+     "content-type": [
+      "application/json; charset=utf-8"
+     ],
+     "x-process-time": [
+      "4.62ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"id\":\"chatcmpl-mock\",\"object\":\"chat.completion\",\"created\":1700000000,\"model\":\"mock/normal\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello from mock upstream.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7,\"total_tokens\":18}}"
+   },
+   {
+    "name": "sse",
+    "status": 200,
+    "header": {
+     "cache-control": [
+      "no-cache"
+     ],
+     "content-type": [
+      "text/event-stream"
+     ],
+     "x-accel-buffering": [
+      "no"
+     ],
+     "x-process-time": [
+      "3.01ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "data: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hello \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"from mock upstream.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 7, \"total_tokens\": 18}}\n\ndata: [DONE]\n\n"
+   }
+  ],
+  "upstream": [
+   {
+    "seq": 1,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "*/*"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tags\": [\"product=wrapper-nous\", \"client=wrapper-nous\", \"user=wrapper-nous\"]}",
+    "mode": "normal",
+    "status": 200
+   },
+   {
+    "seq": 2,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "text/event-stream"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"stream\": true, \"tags\": [\"product=wrapper-nous\", \"client=wrapper-nous\", \"user=wrapper-nous\"]}",
+    "mode": "normal",
+    "status": 200
+   }
+  ]
+ }
+}

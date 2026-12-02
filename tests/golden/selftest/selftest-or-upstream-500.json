@@ -1,0 +1,52 @@
+{
+ "scenario": "selftest-or-upstream-500",
+ "hash": "76724b2848a6c3f75d287d7288a16830c5b1e89f70fa2d7c3eb9848e41160af5",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:44Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "500",
+    "status": 429,
+    "header": {
+     "content-type": [
+      "application/json; charset=utf-8"
+     ],
+     "retry-after": [
+      "30"
+     ],
+     "x-process-time": [
+      "0.010"
+     ],
+     "x-request-id": [
+      "3a06bcf4-b99e-4fdb-8764-93ddeca514be"
+     ]
+    },
+    "body": "{\"error\":{\"message\":\"boom\"}}"
+   }
+  ],
+  "upstream": [
+   {
+    "seq": 1,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "application/json"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}",
+    "mode": "normal",
+    "status": 500
+   }
+  ]
+ }
+}

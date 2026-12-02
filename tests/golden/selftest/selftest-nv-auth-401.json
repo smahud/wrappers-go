@@ -1,0 +1,34 @@
+{
+ "scenario": "selftest-nv-auth-401",
+ "hash": "9b46638b5b507f54098fb788066632b7f5ff8a767ab3a694b1ff2a471fcdb06c",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:41Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "no-auth",
+    "status": 401,
+    "header": {
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"error\":{\"message\":\"Unauthorized\",\"type\":\"authentication_error\"}}"
+   },
+   {
+    "name": "wrong-token",
+    "status": 401,
+    "header": {
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"error\":{\"message\":\"Unauthorized\",\"type\":\"authentication_error\"}}"
+   }
+  ]
+ }
+}

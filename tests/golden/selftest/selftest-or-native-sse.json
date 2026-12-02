@@ -1,0 +1,53 @@
+{
+ "scenario": "selftest-or-native-sse",
+ "hash": "f068eb384f662294af3e4047e64c4c11d9b0ef4199a18445c15ec1f936f6e91a",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:40Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "sse",
+    "status": 200,
+    "header": {
+     "cache-control": [
+      "no-cache"
+     ],
+     "content-type": [
+      "text/event-stream"
+     ],
+     "x-process-time": [
+      "0.004"
+     ],
+     "x-request-id": [
+      "7b7d58e7-0a4f-47c2-85b9-3d084f69ede0"
+     ]
+    },
+    "body": "data: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hello \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"from mock upstream.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 7, \"total_tokens\": 18}}\n\ndata: [DONE]\n\n"
+   }
+  ],
+  "upstream": [
+   {
+    "seq": 1,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "text/event-stream"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"stream\": true}",
+    "mode": "normal",
+    "status": 200
+   }
+  ],
+  "native_expect": "data: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hello \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"from mock upstream.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 7, \"total_tokens\": 18}}\n\ndata: [DONE]\n\n"
+ }
+}

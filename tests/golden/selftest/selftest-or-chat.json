@@ -1,0 +1,85 @@
+{
+ "scenario": "selftest-or-chat",
+ "hash": "01c908873362ae6a26a1f1521247f318c2cb8e1502610ceb366d45bc341307d4",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:40Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "json",
+    "status": 200,
+    "header": {
+     "content-type": [
+      "application/json; charset=utf-8"
+     ],
+     "x-process-time": [
+      "0.008"
+     ],
+     "x-request-id": [
+      "ff00b49e-6b0c-45a1-84a4-802ef220c45d"
+     ]
+    },
+    "body": "{\"id\":\"chatcmpl-mock\",\"object\":\"chat.completion\",\"created\":1700000000,\"model\":\"mock/normal\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello from mock upstream.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7,\"total_tokens\":18}}"
+   },
+   {
+    "name": "sse",
+    "status": 200,
+    "header": {
+     "cache-control": [
+      "no-cache"
+     ],
+     "content-type": [
+      "text/event-stream"
+     ],
+     "x-process-time": [
+      "0.004"
+     ],
+     "x-request-id": [
+      "8f8acf57-db74-41f7-9775-4ccc34eef475"
+     ]
+    },
+    "body": "data: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hello \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"from mock upstream.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 7, \"total_tokens\": 18}}\n\ndata: [DONE]\n\n"
+   }
+  ],
+  "upstream": [
+   {
+    "seq": 1,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "application/json"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}]}",
+    "mode": "normal",
+    "status": 200
+   },
+   {
+    "seq": 2,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "text/event-stream"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"stream\": true}",
+    "mode": "normal",
+    "status": 200
+   }
+  ]
+ }
+}

@@ -1,0 +1,49 @@
+{
+ "scenario": "selftest-nous-key-rotation",
+ "hash": "d27cbb4fc0873f1871a283ccf221d692682d82d2c0c088aeb35388b0db286d30",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:41Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "rotate",
+    "status": 200,
+    "header": {
+     "content-type": [
+      "application/json; charset=utf-8"
+     ],
+     "x-process-time": [
+      "12.74ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"id\":\"chatcmpl-mock\",\"object\":\"chat.completion\",\"created\":1700000000,\"model\":\"mock/normal\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello from mock upstream.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7,\"total_tokens\":18}}"
+   }
+  ],
+  "upstream": [
+   {
+    "seq": 1,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k2",
+    "header": {
+     "accept": [
+      "*/*"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"user\", \"content\": \"hi\"}], \"tags\": [\"product=wrapper-nous\", \"client=wrapper-nous\", \"user=wrapper-nous\"]}",
+    "mode": "normal",
+    "status": 200
+   }
+  ]
+ }
+}

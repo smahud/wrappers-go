@@ -1,0 +1,46 @@
+{
+ "scenario": "selftest-nous-auth-401",
+ "hash": "9900862b6d5e82195fd0cda2318dc1384eea7579df0ee0a3df39a739b956dd80",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:38Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "no-auth",
+    "status": 401,
+    "header": {
+     "content-type": [
+      "application/json"
+     ],
+     "x-process-time": [
+      "7.62ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"error\":{\"type\":\"authentication_error\",\"message\":\"Unauthorized\"}}"
+   },
+   {
+    "name": "wrong-token",
+    "status": 401,
+    "header": {
+     "content-type": [
+      "application/json"
+     ],
+     "x-process-time": [
+      "0.57ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"error\":{\"type\":\"authentication_error\",\"message\":\"Unauthorized\"}}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,143 @@
+{
+ "scenario": "selftest-bloat",
+ "hash": "a10248dcd3ff43b55f602a4a64346cc7a9f294abd622c2cf44976ec13f43e634",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:36Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "ok-1",
+    "status": 200,
+    "header": {
+     "content-type": [
+      "application/json; charset=utf-8"
+     ],
+     "x-process-time": [
+      "11.33ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"id\":\"chatcmpl-mock\",\"object\":\"chat.completion\",\"created\":1700000000,\"model\":\"mock/normal\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello from mock upstream.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7,\"total_tokens\":18}}"
+   },
+   {
+    "name": "ok-2",
+    "status": 200,
+    "header": {
+     "cache-control": [
+      "no-cache"
+     ],
+     "content-type": [
+      "text/event-stream"
+     ],
+     "x-accel-buffering": [
+      "no"
+     ],
+     "x-process-time": [
+      "3.16ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "data: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hello \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"from mock upstream.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-mock\", \"object\": \"chat.completion.chunk\", \"created\": 1700000000, \"model\": \"mock\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 7, \"total_tokens\": 18}}\n\ndata: [DONE]\n\n"
+   },
+   {
+    "name": "unauthorised",
+    "status": 401,
+    "header": {
+     "content-type": [
+      "application/json"
+     ],
+     "x-process-time": [
+      "0.46ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"error\":{\"type\":\"authentication_error\",\"message\":\"Unauthorized\"}}"
+   },
+   {
+    "name": "ok-3",
+    "status": 200,
+    "header": {
+     "content-type": [
+      "application/json; charset=utf-8"
+     ],
+     "x-process-time": [
+      "3.69ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"id\":\"chatcmpl-mock\",\"object\":\"chat.completion\",\"created\":1700000000,\"model\":\"mock/normal\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello from mock upstream.\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7,\"total_tokens\":18}}"
+   }
+  ],
+  "upstream": [
+   {
+    "seq": 1,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "*/*"
+     ],
+     "content-type": [
+      "application/json"
+     ],
+     "x-selftest-a": [
+      "1"
+     ],
+     "x-selftest-b": [
+      "2"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"system\", \"content\": \"You are a selftest padding message that is long enough to shrink\"}, {\"role\": \"user\", \"content\": \"hello there, this is the padded body of the bloated scenario\"}], \"temperature\": 0.7, \"top_p\": 0.9, \"metadata\": {\"a\": 1, \"b\": [1, 2, 3], \"c\": {\"d\": \"e\"}}, \"tags\": [\"product=wrapper-nous\", \"client=wrapper-nous\", \"user=wrapper-nous\"]}",
+    "mode": "normal",
+    "status": 200
+   },
+   {
+    "seq": 2,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "text/event-stream"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"system\", \"content\": \"You are a selftest padding message that is long enough to shrink\"}, {\"role\": \"user\", \"content\": \"hello there, this is the padded body of the bloated scenario\"}], \"temperature\": 0.7, \"top_p\": 0.9, \"metadata\": {\"a\": 1, \"b\": [1, 2, 3], \"c\": {\"d\": \"e\"}}, \"stream\": true, \"tags\": [\"product=wrapper-nous\", \"client=wrapper-nous\", \"user=wrapper-nous\"]}",
+    "mode": "normal",
+    "status": 200
+   },
+   {
+    "seq": 3,
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "key": "k1",
+    "header": {
+     "accept": [
+      "*/*"
+     ],
+     "content-type": [
+      "application/json"
+     ]
+    },
+    "body": "{\"model\": \"mock/normal\", \"messages\": [{\"role\": \"system\", \"content\": \"You are a selftest padding message that is long enough to shrink\"}, {\"role\": \"user\", \"content\": \"hello there, this is the padded body of the bloated scenario\"}], \"temperature\": 0.7, \"top_p\": 0.9, \"metadata\": {\"a\": 1, \"b\": [1, 2, 3], \"c\": {\"d\": \"e\"}}, \"tags\": [\"product=wrapper-nous\", \"client=wrapper-nous\", \"user=wrapper-nous\"]}",
+    "mode": "normal",
+    "status": 200
+   }
+  ]
+ }
+}

@@ -1,0 +1,153 @@
+{
+ "cases": [
+  {
+   "allow": null,
+   "body": "{\"ok\":1}",
+   "location": null,
+   "method": "GET",
+   "path": "/health",
+   "status": 200
+  },
+  {
+   "allow": [
+    "GET"
+   ],
+   "body": "",
+   "location": null,
+   "method": "HEAD",
+   "path": "/health",
+   "status": 405
+  },
+  {
+   "allow": [
+    "GET"
+   ],
+   "body": "{\"detail\":\"Method Not Allowed\"}",
+   "location": null,
+   "method": "POST",
+   "path": "/health",
+   "status": 405
+  },
+  {
+   "allow": null,
+   "body": "",
+   "location": "http://127.0.0.1:9103/health",
+   "method": "GET",
+   "path": "/health/",
+   "status": 307
+  },
+  {
+   "allow": null,
+   "body": "",
+   "location": "http://127.0.0.1:9103/health?a=b",
+   "method": "GET",
+   "path": "/health/?a=b",
+   "status": 307
+  },
+  {
+   "allow": null,
+   "body": "",
+   "location": "http://127.0.0.1:9103/v1/chat",
+   "method": "POST",
+   "path": "/v1/chat/",
+   "status": 307
+  },
+  {
+   "allow": [
+    "POST"
+   ],
+   "body": "{\"detail\":\"Method Not Allowed\"}",
+   "location": null,
+   "method": "GET",
+   "path": "/v1/chat",
+   "status": 405
+  },
+  {
+   "allow": null,
+   "body": "",
+   "location": "http://127.0.0.1:9103/v1/chat",
+   "method": "GET",
+   "path": "/v1/chat/",
+   "status": 307
+  },
+  {
+   "allow": null,
+   "body": "{\"mid\":\"a/b\"}",
+   "location": null,
+   "method": "GET",
+   "path": "/v1/models/a/b",
+   "status": 200
+  },
+  {
+   "allow": null,
+   "body": "{\"mid\":\"\"}",
+   "location": null,
+   "method": "GET",
+   "path": "/v1/models/",
+   "status": 200
+  },
+  {
+   "allow": null,
+   "body": "",
+   "location": "http://127.0.0.1:9103/v1/models/",
+   "method": "GET",
+   "path": "/v1/models",
+   "status": 307
+  },
+  {
+   "allow": [
+    "GET"
+   ],
+   "body": "{\"detail\":\"Method Not Allowed\"}",
+   "location": null,
+   "method": "PUT",
+   "path": "/v1/models/x",
+   "status": 405
+  },
+  {
+   "allow": null,
+   "body": "{\"detail\":\"Not Found\"}",
+   "location": null,
+   "method": "GET",
+   "path": "//health",
+   "status": 404
+  },
+  {
+   "allow": null,
+   "body": "{\"detail\":\"Not Found\"}",
+   "location": null,
+   "method": "GET",
+   "path": "/nope",
+   "status": 404
+  },
+  {
+   "allow": null,
+   "body": "{\"detail\":\"Not Found\"}",
+   "location": null,
+   "method": "GET",
+   "path": "/",
+   "status": 404
+  },
+  {
+   "allow": [
+    "DELETE",
+    "GET",
+    "POST"
+   ],
+   "body": "{\"detail\":\"Method Not Allowed\"}",
+   "location": null,
+   "method": "PATCH",
+   "path": "/multi",
+   "status": 405
+  },
+  {
+   "allow": null,
+   "body": "",
+   "location": "http://127.0.0.1:9103/multi",
+   "method": "GET",
+   "path": "/multi/",
+   "status": 307
+  }
+ ],
+ "redirect_slashes": true
+}

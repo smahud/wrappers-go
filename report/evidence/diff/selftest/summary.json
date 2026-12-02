@@ -1,0 +1,70 @@
+{
+  "kind": "selftest",
+  "run": "selftest",
+  "generated": "2026-12-02T01:21:39Z",
+  "reference": {
+    "kind": "pyref"
+  },
+  "candidate": {
+    "kind": "pyref"
+  },
+  "totals": {
+    "scenarios": 10,
+    "pass": 10,
+    "fail": 0,
+    "error": 0
+  },
+  "results": {},
+  "scenarios": [
+    {
+      "id": "selftest/refcopy-allow-list",
+      "verdict": "PASS",
+      "error": "75 files, 3395932 bytes, 38 denied names skipped"
+    },
+    {
+      "id": "selftest/refcopy-scan-clean",
+      "verdict": "PASS",
+      "error": "[]"
+    },
+    {
+      "id": "selftest/refcopy-scan-detects-planted-env",
+      "verdict": "PASS",
+      "error": "[common/.env (env file)]"
+    },
+    {
+      "id": "selftest/runner-refuses-reference-tree",
+      "verdict": "PASS",
+      "error": "refusing path inside the read-only reference tree /root/wrapper: /root/wrapper"
+    },
+    {
+      "id": "selftest/python-vs-python-zero-diffs",
+      "verdict": "PASS",
+      "error": "13 scenarios, 0 not passing "
+    },
+    {
+      "id": "selftest/python-imports-stay-inside-copy",
+      "verdict": "PASS",
+      "error": "5 + 5 services verified"
+    },
+    {
+      "id": "selftest/golden-round-trip",
+      "verdict": "PASS",
+      "error": "record error <nil>; 0 of 13 replays not passing"
+    },
+    {
+      "id": "selftest/golden-stale-detected",
+      "verdict": "PASS",
+      "error": "golden of selftest-nous-auth-401 is stale: the scenario changed after it was recorded (run make diff-record)"
+    },
+    {
+      "id": "selftest/mutation-detected",
+      "verdict": "PASS",
+      "error": "2 scenarios fail and 12 pass against the mutated copy; not passing: selftest-nous-auth-401; selftest-bloat"
+    },
+    {
+      "id": "selftest/shrinker-minimises",
+      "verdict": "PASS",
+      "error": "selftest-bloat: 4 request(s), 2 env, 0 upstream step(s), 1949 body bytes -> selftest-bloat-min: 1 request(s), 0 env, 0 upstream step(s), 2 body bytes (19 tries, 11 accepted)"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+ "scenario": "selftest-nous-unknown-path",
+ "hash": "ff2b2d9b09be379ab6644151be7b638b134c5cb98649461e0a026daf03fd1375",
+ "recorded": {
+  "kind": "pyref",
+  "label": "python-ref",
+  "python": "3.11.2",
+  "at": "2026-12-02T01:16:38Z"
+ },
+ "observation": {
+  "responses": [
+   {
+    "name": "get-404",
+    "status": 404,
+    "header": {
+     "content-type": [
+      "application/json"
+     ],
+     "x-process-time": [
+      "1.67ms"
+     ],
+     "x-request-id": [
+      "N/A"
+     ]
+    },
+    "body": "{\"error\":{\"message\":\"Unsupported: no/such/route\",\"type\":\"not_found_error\"}}"
+   }
+  ]
+ }
+}

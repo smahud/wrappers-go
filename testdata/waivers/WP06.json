@@ -1,0 +1,53 @@
+{
+  "wp": "WP06",
+  "waivers": [
+    {
+      "id": "AUTH-016",
+      "kind": "matrix_correction",
+      "partial": true,
+      "summary": "The matrix says a Nous OPTIONS without Origin/Access-Control-Request-Method gets 405 {\"error\":{\"type\":\"api_error\",\"message\":\"Method Not Allowed\"}}. Observed FastAPI behaviour (scratch app with the same exception handler, fastapi.HTTPException handler registered, route catch-all GET+POST) is 405 {\"detail\":\"Method Not Allowed\"} with an Allow header: the router raises starlette.exceptions.HTTPException, which a handler registered for fastapi.HTTPException does not catch. httpx.Router implements the observed shape; everything else of AUTH-016 (bypass of auth and rate limit, 1000 preflights, 405 elsewhere) is asserted by TestC_AUTH_016.",
+      "observable_difference": "None against the Python reference; the difference is against the matrix text only.",
+      "evidence": [
+        "internal/httpx TestC_AUTH_016_options_preflight_bypasses_auth_and_rate_limit",
+        "tests/scenarios/WP06/router_vectors.json (recorded from fastapi/starlette by record_http_vectors.py)"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 8 Q8 (follow observed code where the matrix is inconsistent)"
+    },
+    {
+      "id": "AUTH-031",
+      "kind": "matrix_correction",
+      "partial": true,
+      "summary": "The matrix note says the Anthropic-shaped guard 400 for paths starting /v1/messages or /v1/complete \"also matches /v1/completions\". It does not: \"/v1/completions\".startswith(\"/v1/complete\") is False in Python (the letters differ after \"complet\"), so /v1/completions gets the OpenAI shape with code invalid_body_shape. httpx.GuardBody uses the same prefix test as body_guard.py:_is_anthropic_surface; /v1/messages/count_tokens, /v1/messages and /v1/complete* give the Anthropic shape.",
+      "observable_difference": "None against the Python reference; the difference is against the matrix note only.",
+      "evidence": [
+        "internal/httpx TestC_AUTH_031_guard_rejection_shape"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 8 Q8 (follow observed code where the matrix is inconsistent)"
+    },
+    {
+      "id": "AUTH-037",
+      "kind": "matrix_correction",
+      "partial": true,
+      "summary": "The matrix says OpenRouter preflights (and AUTH-012 step 5 'OPTIONS passes through to the inner layers') carry x-request-id and x-process-time. In openrouter/src/main.py auth_middleware, `if request.method == 'OPTIONS': return await call_next(request)` (lines 939-941) returns before the code that sets the two headers (lines 1002-1005), so every OpenRouter OPTIONS response (CORS preflight 200/400 and the router's 405) carries neither header. httpx.OpenRouterStack bypasses ReqMeta for OPTIONS. NVIDIA is unaffected: its latency layer sits inside auth, so its preflights carry both headers.",
+      "observable_difference": "None against the Python reference; the difference is against the matrix text only.",
+      "evidence": [
+        "internal/httpx TestC_AUTH_037_request_id_and_process_time_headers",
+        "internal/httpx TestC_AUTH_029 (preflight expectations per wrapper)"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 8 Q8 (follow observed code where the matrix is inconsistent)"
+    },
+    {
+      "id": "AUTH-036",
+      "kind": "matrix_correction",
+      "partial": true,
+      "summary": "The matrix cites starlette 1.0.0 CORSMiddleware. The deployed reference pins starlette==1.7.0 and fastapi==0.142.2 (tests/constraints-verified.txt) and the runtime venv contains starlette 1.7.0, which differs observably: ALL_METHODS includes QUERY (Access-Control-Allow-Methods 'DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY'); the preflight Vary is 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network'; and every simple response that is not an explicit-origin match (no Origin header, disallowed origin) gets 'Vary: Origin' appended. httpx.CORS follows 1.7.0; cors_vectors.json was re-recorded with the reference venv interpreter (executed read-only per Q1, scratch cwd, PYTHONDONTWRITEBYTECODE=1). router_vectors.json re-recorded: identical to the 1.0.0 recording.",
+      "observable_difference": "None against the deployed Python reference; the difference is against the matrix text (starlette 1.0.0) only.",
+      "evidence": [
+        "internal/httpx TestC_AUTH_036_cors_runtime_matches_recorded_starlette",
+        "tests/scenarios/WP06/cors_vectors.json",
+        "tests/scenarios/WP06/router_vectors.json"
+      ],
+      "owner_approval": "docs/architecture/CORE_V2_DESIGN.md section 8 Q1 and Q8"
+    }
+  ]
+}

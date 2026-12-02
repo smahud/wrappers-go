@@ -1,0 +1,586 @@
+[
+ {
+  "id": "selftest-nous-auth-401",
+  "title": "missing and wrong bearer token",
+  "contracts": [
+   "AUTH-006"
+  ],
+  "service": "nous",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "no-auth",
+    "path": "/v1/chat/completions",
+    "auth": "none",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   },
+   {
+    "name": "wrong-token",
+    "path": "/v1/chat/completions",
+    "auth": "invalid",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-nous-chat",
+  "title": "chat completion, JSON and SSE (frame comparison, no contract claim)",
+  "service": "nous",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "json",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   },
+   {
+    "name": "sse",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "stream": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-nous-native-sse",
+  "title": "native SSE chat stream equals the bytes the mock sent",
+  "contracts": [
+   "STREAMING-014"
+  ],
+  "service": "nous",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "sse",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "stream": true
+    }
+   }
+  ],
+  "tags": [
+   "native-sse"
+  ]
+ },
+ {
+  "id": "selftest-or-auth-401",
+  "title": "missing and wrong bearer token",
+  "contracts": [
+   "AUTH-006"
+  ],
+  "service": "openrouter",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "no-auth",
+    "path": "/v1/chat/completions",
+    "auth": "none",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   },
+   {
+    "name": "wrong-token",
+    "path": "/v1/chat/completions",
+    "auth": "invalid",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-or-chat",
+  "title": "chat completion, JSON and SSE (frame comparison, no contract claim)",
+  "service": "openrouter",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "json",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   },
+   {
+    "name": "sse",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "stream": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-or-native-sse",
+  "title": "native SSE chat stream equals the bytes the mock sent",
+  "contracts": [
+   "STREAMING-014"
+  ],
+  "service": "openrouter",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "sse",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "stream": true
+    }
+   }
+  ],
+  "tags": [
+   "native-sse"
+  ]
+ },
+ {
+  "id": "selftest-nv-auth-401",
+  "title": "missing and wrong bearer token",
+  "contracts": [
+   "AUTH-006"
+  ],
+  "service": "nvidia-python",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "no-auth",
+    "path": "/v1/chat/completions",
+    "auth": "none",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   },
+   {
+    "name": "wrong-token",
+    "path": "/v1/chat/completions",
+    "auth": "invalid",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-nv-chat",
+  "title": "chat completion, JSON and SSE (frame comparison, no contract claim)",
+  "service": "nvidia-python",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "json",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   },
+   {
+    "name": "sse",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "stream": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-nv-native-sse",
+  "title": "native SSE chat stream equals the bytes the mock sent",
+  "contracts": [
+   "STREAMING-014"
+  ],
+  "service": "nvidia-python",
+  "surface": "chat",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "sse",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "stream": true
+    }
+   }
+  ],
+  "tags": [
+   "native-sse"
+  ]
+ },
+ {
+  "id": "selftest-nous-unknown-path",
+  "title": "unknown route",
+  "contracts": [
+   "AUTH-011"
+  ],
+  "service": "nous",
+  "surface": "other",
+  "keys": 1,
+  "requests": [
+   {
+    "name": "get-404",
+    "method": "GET",
+    "path": "/no/such/route"
+   }
+  ]
+ },
+ {
+  "id": "selftest-nous-stream-rechunked",
+  "title": "SSE with the upstream re-chunked at random offsets",
+  "contracts": [
+   "STREAMING-003"
+  ],
+  "service": "nous",
+  "surface": "chat",
+  "keys": 1,
+  "upstream_plan": "random:3:5",
+  "requests": [
+   {
+    "name": "sse",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "stream": true
+    }
+   }
+  ],
+  "compare": {
+   "byte_exact": false
+  }
+ },
+ {
+  "id": "selftest-nous-key-rotation",
+  "title": "first key rate limited, retry on the second",
+  "contracts": [
+   "KEYPOOL-037"
+  ],
+  "service": "nous",
+  "surface": "chat",
+  "keys": 2,
+  "isolate": true,
+  "upstream": [
+   {
+    "label": "k1-429",
+    "match": {
+     "key": "k1"
+    },
+    "status": 429,
+    "headers": {
+     "retry-after": "1"
+    },
+    "body": "{\"error\":{\"message\":\"rate limited\"}}"
+   }
+  ],
+  "requests": [
+   {
+    "name": "rotate",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-or-upstream-500",
+  "title": "upstream server error is returned with its status",
+  "contracts": [
+   "KEYPOOL-038"
+  ],
+  "service": "openrouter",
+  "surface": "chat",
+  "keys": 1,
+  "isolate": true,
+  "upstream": [
+   {
+    "label": "boom",
+    "status": 500,
+    "body": "{\"error\":{\"message\":\"boom\"}}",
+    "times": -1
+   }
+  ],
+  "requests": [
+   {
+    "name": "500",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "selftest-bloat",
+  "title": "bloated failing scenario for the shrinker",
+  "tags": [
+   "selftest:bloat"
+  ],
+  "contracts": [
+   "AUTH-006"
+  ],
+  "service": "nous",
+  "surface": "chat",
+  "keys": 1,
+  "env": {
+   "SELFTEST_NOISE_A": "1",
+   "SELFTEST_NOISE_B": "two"
+  },
+  "requests": [
+   {
+    "name": "ok-1",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a selftest padding message that is long enough to shrink"
+      },
+      {
+       "role": "user",
+       "content": "hello there, this is the padded body of the bloated scenario"
+      }
+     ],
+     "temperature": 0.7,
+     "top_p": 0.9,
+     "metadata": {
+      "a": 1,
+      "b": [
+       1,
+       2,
+       3
+      ],
+      "c": {
+       "d": "e"
+      }
+     }
+    },
+    "headers": {
+     "X-Selftest-A": "1",
+     "X-Selftest-B": "2"
+    }
+   },
+   {
+    "name": "ok-2",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a selftest padding message that is long enough to shrink"
+      },
+      {
+       "role": "user",
+       "content": "hello there, this is the padded body of the bloated scenario"
+      }
+     ],
+     "temperature": 0.7,
+     "top_p": 0.9,
+     "metadata": {
+      "a": 1,
+      "b": [
+       1,
+       2,
+       3
+      ],
+      "c": {
+       "d": "e"
+      }
+     },
+     "stream": true
+    }
+   },
+   {
+    "name": "unauthorised",
+    "path": "/v1/chat/completions",
+    "auth": "none",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a selftest padding message that is long enough to shrink"
+      },
+      {
+       "role": "user",
+       "content": "hello there, this is the padded body of the bloated scenario"
+      }
+     ],
+     "temperature": 0.7,
+     "top_p": 0.9,
+     "metadata": {
+      "a": 1,
+      "b": [
+       1,
+       2,
+       3
+      ],
+      "c": {
+       "d": "e"
+      }
+     }
+    },
+    "headers": {
+     "X-Selftest-C": "3"
+    }
+   },
+   {
+    "name": "ok-3",
+    "path": "/v1/chat/completions",
+    "json": {
+     "model": "mock/normal",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a selftest padding message that is long enough to shrink"
+      },
+      {
+       "role": "user",
+       "content": "hello there, this is the padded body of the bloated scenario"
+      }
+     ],
+     "temperature": 0.7,
+     "top_p": 0.9,
+     "metadata": {
+      "a": 1,
+      "b": [
+       1,
+       2,
+       3
+      ],
+      "c": {
+       "d": "e"
+      }
+     }
+    }
+   }
+  ],
+  "upstream_plan": ""
+ }
+]

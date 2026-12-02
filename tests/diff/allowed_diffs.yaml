@@ -1,0 +1,20 @@
+# Allowed differences between the Go services and the Python reference (design section 5.4).
+#
+# Every entry documents ONE accepted difference. A diff that matches no entry fails the run.
+# Entries are edited only through an owner-approved change (WP09 owns this file); the
+# justification says why the difference is correct and approval names the owner decision
+# (resolution id in docs/architecture/CORE_V2_DESIGN.md section 8, or a PR reference).
+#
+# Format (a restricted YAML subset, parsed by tools/wrapperdiff):
+#
+#   allowed:
+#     - id: AUTH-006                    # contract id the scenario must touch (required)
+#       scenario: "auth-*"              # glob over scenario ids (optional)
+#       level: L0                       # L0 status/headers, L1 JSON, L2 SSE frames, L3 bytes, L4 side effects, O2 invariant (optional)
+#       field: "header:x-request-id"    # glob over the diff field (required: an entry never allows a whole contract)
+#       justification: "why this is correct"
+#       approval: "owner-approved: reference"
+#
+# Provenance rule: nothing is allowed here "temporarily". Quirks of section 6.5 are kept
+# (not allowed); only documented keep-vs-improve decisions and waived items belong here.
+allowed: []
