@@ -1,0 +1,216 @@
+{
+  "catalog_vectors": [
+    {
+      "name": "catalog_health_no_backend",
+      "method": "GET",
+      "path": "/catalog/health",
+      "headers": {},
+      "want_status": 200,
+      "want_json": {
+        "ok": false,
+        "reason": "not_loaded"
+      }
+    },
+    {
+      "name": "catalog_stats_no_backend",
+      "method": "GET",
+      "path": "/catalog/stats",
+      "headers": {},
+      "want_status": 200,
+      "want_json": {
+        "error": "Catalog not available"
+      }
+    },
+    {
+      "name": "catalog_providers_no_backend",
+      "method": "GET",
+      "path": "/catalog/providers",
+      "headers": {},
+      "want_status": 200,
+      "want_json": {
+        "error": "Catalog not available"
+      }
+    },
+    {
+      "name": "catalog_models_no_backend",
+      "method": "GET",
+      "path": "/catalog/models?q=test&limit=10",
+      "headers": {},
+      "want_status": 200,
+      "want_json": {
+        "error": "Catalog not available"
+      }
+    },
+    {
+      "name": "catalog_model_missing_id",
+      "method": "GET",
+      "path": "/catalog/model",
+      "headers": {},
+      "want_status": 400,
+      "want_json": {
+        "error": "Missing 'id' parameter"
+      }
+    },
+    {
+      "name": "catalog_model_not_found",
+      "method": "GET",
+      "path": "/catalog/model?id=test/model",
+      "headers": {},
+      "want_status": 200,
+      "want_json": {
+        "error": "Model not found"
+      }
+    },
+    {
+      "name": "catalog_provider_models_no_backend",
+      "method": "GET",
+      "path": "/catalog/provider-models?provider=openrouter&free_only=true",
+      "headers": {},
+      "want_status": 200,
+      "want_json": {
+        "error": "Catalog not available"
+      }
+    }
+  ],
+  "mcp_vectors": [
+    {
+      "name": "mcp_sse_unavailable_openrouter",
+      "method": "GET",
+      "path": "/mcp/sse",
+      "headers": {},
+      "want_status": 503,
+      "want_json": {
+        "error": {
+          "message": "MCP not available",
+          "type": "api_error"
+        }
+      }
+    },
+    {
+      "name": "mcp_messages_unavailable_openrouter",
+      "method": "POST",
+      "path": "/mcp/messages",
+      "headers": {},
+      "body": "{}",
+      "want_status": 503,
+      "want_json": {
+        "error": {
+          "message": "MCP not available",
+          "type": "api_error"
+        }
+      }
+    }
+  ],
+  "nous_catalog_vectors": [
+    {
+      "name": "nous_catalog_health_absent_returns_404",
+      "method": "GET",
+      "path": "/catalog/health",
+      "headers": {},
+      "want_status": 404
+    },
+    {
+      "name": "nous_catalog_stats_absent_returns_404",
+      "method": "GET",
+      "path": "/catalog/stats",
+      "headers": {},
+      "want_status": 404
+    },
+    {
+      "name": "nous_catalog_providers_absent_returns_404",
+      "method": "GET",
+      "path": "/catalog/providers",
+      "headers": {},
+      "want_status": 404
+    },
+    {
+      "name": "nous_catalog_models_absent_returns_404",
+      "method": "GET",
+      "path": "/catalog/models?q=test&limit=10",
+      "headers": {},
+      "want_status": 404
+    },
+    {
+      "name": "nous_catalog_model_absent_returns_404",
+      "method": "GET",
+      "path": "/catalog/model?id=test/model",
+      "headers": {},
+      "want_status": 404
+    },
+    {
+      "name": "nous_catalog_provider_models_absent_returns_404",
+      "method": "GET",
+      "path": "/catalog/provider-models?provider=openrouter&free_only=true",
+      "headers": {},
+      "want_status": 404
+    }
+  ],
+  "nous_mcp_vectors": [
+    {
+      "name": "nous_mcp_sse_absent_returns_404",
+      "method": "GET",
+      "path": "/mcp/sse",
+      "headers": {},
+      "want_status": 404
+    },
+    {
+      "name": "nous_mcp_messages_absent_returns_404",
+      "method": "POST",
+      "path": "/mcp/messages",
+      "headers": {},
+      "body": "{}",
+      "want_status": 404
+    }
+  ],
+  "free_only_vectors": [
+    {
+      "name": "free_only_disabled",
+      "env": {"FREE_ONLY": "no", "FREE_MODEL_ALLOWLIST": ""},
+      "provider": "nous",
+      "model_id": "paid-model",
+      "want_free": true
+    },
+    {
+      "name": "free_only_enabled_with_free_suffix",
+      "env": {"FREE_ONLY": "yes", "FREE_MODEL_ALLOWLIST": ""},
+      "provider": "nous",
+      "model_id": "model:free",
+      "want_free": true
+    },
+    {
+      "name": "free_only_enabled_with_allowlist",
+      "env": {"FREE_ONLY": "yes", "FREE_MODEL_ALLOWLIST": "special-model"},
+      "provider": "nvidia",
+      "model_id": "special-model",
+      "want_free": true
+    },
+    {
+      "name": "free_only_enabled_paid_model_blocked_nous",
+      "env": {"FREE_ONLY": "yes", "FREE_MODEL_ALLOWLIST": ""},
+      "provider": "nous",
+      "model_id": "paid-model",
+      "want_free": false
+    },
+    {
+      "name": "free_only_openrouter_suffix_only_free",
+      "env": {"FREE_ONLY": "yes", "FREE_MODEL_ALLOWLIST": "special-model"},
+      "provider": "openrouter",
+      "model_id": "model:free",
+      "want_free": true
+    },
+    {
+      "name": "free_only_openrouter_allowlist_ignored",
+      "env": {"FREE_ONLY": "yes", "FREE_MODEL_ALLOWLIST": "special-model"},
+      "provider": "openrouter",
+      "model_id": "special-model",
+      "want_free": false
+    },
+    {
+      "name": "free_only_nvidia_inherent_free",
+      "env": {"FREE_ONLY": "yes", "FREE_MODEL_ALLOWLIST": ""},
+      "provider": "nvidia",
+      "model_id": "nvidia/expensive-model",
+      "want_free": true
+    }
+  ]
+}

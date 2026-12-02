@@ -1,0 +1,23 @@
+{
+  "id": "WP16/proxy_exhaustion",
+  "description": "Proxy core returns 429 with Retry-After: 30 when all keys exhausted",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": false,
+  "env": {
+    "BEARER_TOKEN": "test-client-token"
+  },
+  "upstream_mock": [
+    {
+      "mode": "http429",
+      "retry_after": "5"
+    }
+  ],
+  "expect": {
+    "status": 429,
+    "retry_after": "30",
+    "body_contains": "rate_limit_error",
+    "attempts": 1
+  },
+  "contracts": ["KEYPOOL-021", "AUTH-040"]
+}

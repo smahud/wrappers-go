@@ -1,0 +1,24 @@
+{
+  "id": "WP16/proxy_header_deadline",
+  "description": "Per-attempt header deadline bounds the wait for upstream response headers",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": true,
+  "env": {
+    "BEARER_TOKEN": "test-client-token",
+    "NVIDIA_API_KEY": "fake-key-1",
+    "NVIDIA_API_KEY_1": "fake-key-2",
+    "STREAM_HEADERS_TIMEOUT_SEC": "1"
+  },
+  "upstream_mock": [
+    {
+      "mode": "never_send_headers"
+    }
+  ],
+  "expect": {
+    "status": 429,
+    "retry_after": "30",
+    "attempts": 2
+  },
+  "contracts": ["STREAMING-010", "KEYPOOL-023", "NVIDIA-027"]
+}

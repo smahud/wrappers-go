@@ -1,0 +1,29 @@
+{
+  "id": "WP16/proxy_retry_rotation",
+  "description": "Proxy core retries across keys with only Authorization header changing",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": false,
+  "env": {
+    "BEARER_TOKEN": "test-client-token",
+    "NVIDIA_API_KEY": "fake-key-1",
+    "NVIDIA_API_KEY_1": "fake-key-2"
+  },
+  "upstream_mock": [
+    {
+      "mode": "http429",
+      "retry_after": "5"
+    },
+    {
+      "mode": "echo"
+    }
+  ],
+  "expect": {
+    "status": 200,
+    "body_contains": "choices",
+    "attempts": 2,
+    "upstream_requests": 2,
+    "auth_headers_differ_only": true
+  },
+  "contracts": ["KEYPOOL-022", "KEYPOOL-020"]
+}

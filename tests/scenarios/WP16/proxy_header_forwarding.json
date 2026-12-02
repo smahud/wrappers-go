@@ -1,0 +1,39 @@
+{
+  "id": "WP16/proxy_header_forwarding",
+  "description": "Upstream request headers are forwarded with local auth replaced",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": false,
+  "env": {
+    "BEARER_TOKEN": "test-client-token",
+    "NVIDIA_API_KEY": "fake-key-1"
+  },
+  "client_headers": {
+    "Content-Type": "application/json",
+    "User-Agent": "test-client/1.0",
+    "X-Stainless-Lang": "go",
+    "Anthropic-Version": "2023-06-01",
+    "X-Request-ID": "req-123",
+    "Accept": "application/json",
+    "Authorization": "Bearer client-token"
+  },
+  "upstream_mock": [
+    {
+      "mode": "echo"
+    }
+  ],
+  "expect": {
+    "status": 200,
+    "upstream_request_headers": {
+      "Authorization": "Bearer fake-key-1",
+      "X-Stainless-Lang": "go",
+      "Anthropic-Version": "2023-06-01",
+      "X-Request-ID": "req-123",
+      "User-Agent": "test-client/1.0",
+      "Accept": "application/json",
+      "Content-Type": "application/json"
+    },
+    "excluded_upstream_headers": ["Authorization:Bearer client-token", "X-API-Key", "Cookie"]
+  },
+  "contracts": ["NVIDIA-015", "NVIDIA-016", "TRANSLATIONS-048", "CONTRACT-044"]
+}

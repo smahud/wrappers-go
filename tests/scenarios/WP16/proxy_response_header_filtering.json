@@ -1,0 +1,35 @@
+{
+  "id": "WP16/proxy_response_header_filtering",
+  "description": "Upstream response headers are filtered before returning to client",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": false,
+  "env": {
+    "BEARER_TOKEN": "test-client-token",
+    "NVIDIA_API_KEY": "fake-key-1"
+  },
+  "upstream_mock": [
+    {
+      "mode": "custom",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Content-Length": "100",
+        "Content-Encoding": "gzip",
+        "Transfer-Encoding": "chunked",
+        "Connection": "keep-alive",
+        "Set-Cookie": "session=xyz",
+        "X-Custom-Header": "custom-value",
+        "X-Request-ID": "req-123",
+        "Authorization": "Bearer upstream-token"
+      },
+      "body": "{\"choices\":[{\"message\":{\"content\":\"hello\"}}]}"
+    }
+  ],
+  "expect": {
+    "status": 200,
+    "response_headers_present": ["Content-Type", "X-Custom-Header", "X-Request-ID"],
+    "response_headers_absent": ["Content-Length", "Content-Encoding", "Transfer-Encoding", "Connection", "Set-Cookie", "Authorization"]
+  },
+  "contracts": ["AUTH-020", "NVIDIA-016", "TRANSLATIONS-048"]
+}

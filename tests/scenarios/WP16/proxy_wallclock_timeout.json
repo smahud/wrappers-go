@@ -1,0 +1,25 @@
+{
+  "id": "WP16/proxy_wallclock_timeout",
+  "description": "Wall-clock cap across retry cascade returns 504 UPSTREAM_WALLCLOCK",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": false,
+  "env": {
+    "BEARER_TOKEN": "test-client-token",
+    "NVIDIA_API_KEY": "fake-key-1",
+    "NVIDIA_API_KEY_1": "fake-key-2",
+    "REQUEST_RETRY_WALLCLOCK_SEC": "1"
+  },
+  "upstream_mock": [
+    {
+      "mode": "slow",
+      "delay_ms": 2000
+    }
+  ],
+  "expect": {
+    "status": 504,
+    "body_contains": "UPSTREAM_WALLCLOCK",
+    "attempts": 1
+  },
+  "contracts": ["STREAMING-011", "KEYPOOL-023", "NVIDIA-027"]
+}

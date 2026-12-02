@@ -1,0 +1,44 @@
+{
+  "id": "WP16/proxy_pre_first_byte_failure",
+  "description": "Pre-first-byte upstream failures return real status, never 200",
+  "provider": "nvidia",
+  "surface": "chat_completions",
+  "stream": false,
+  "env": {
+    "BEARER_TOKEN": "test-client-token",
+    "NVIDIA_API_KEY": "fake-key-1"
+  },
+  "cases": [
+    {
+      "name": "401 unauthorized",
+      "upstream_mock": [{"mode": "http401"}],
+      "expect": {"status": 401}
+    },
+    {
+      "name": "403 forbidden",
+      "upstream_mock": [{"mode": "http403"}],
+      "expect": {"status": 403}
+    },
+    {
+      "name": "404 not found",
+      "upstream_mock": [{"mode": "http404"}],
+      "expect": {"status": 404}
+    },
+    {
+      "name": "500 server error",
+      "upstream_mock": [{"mode": "http500"}],
+      "expect": {"status": 500}
+    },
+    {
+      "name": "502 bad gateway",
+      "upstream_mock": [{"mode": "http502"}],
+      "expect": {"status": 502}
+    },
+    {
+      "name": "503 service unavailable",
+      "upstream_mock": [{"mode": "http503"}],
+      "expect": {"status": 503}
+    }
+  ],
+  "contracts": ["STREAMING-034", "CONTRACT-008"]
+}
