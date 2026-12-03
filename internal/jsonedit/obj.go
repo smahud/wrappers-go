@@ -52,6 +52,49 @@ func Parse(b []byte) (*Obj, error) {
 	return newObjFrom(col.members), nil
 }
 
+// ParseStringOrArray parses a JSON value that is either a string or an array of strings.
+// Returns the string value if it's a string, or the first element if it's an array.
+// This mirrors Python's behavior of accepting both string and array for certain fields.
+func ParseStringOrArray(b []byte) (string, error) {
+	doc, err := prepare(b)
+	if err != nil {
+		return "", err
+	}
+	doc = append([]byte(nil), doc...)
+	s := &scanner{doc: doc}
+	col := &collector{}
+	kind, _, _, err := s.scanDocument(col)
+	if err != nil {
+		return "", err
+	}
+	if kind == kString && len(col.members) > 0 {
+		// It's a string value
+		var result string
+		if err := json.Unmarshal(col.members[0].Raw, &result); err == nil {
+			return result, nil
+		}
+		// Fallback: strip quotes
+		s := string(col.members[0].Raw)
+		if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+			return s[1 : len(s)-1], nil
+		}
+		return s, nil
+	}
+	if kind == kArray && len(col.members) > 0 {
+		// It's an array, return first element
+		var result string
+		if err := json.Unmarshal(col.members[0].Raw, &result); err == nil {
+			return result, nil
+		}
+		s := string(col.members[0].Raw)
+		if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+			return s[1 : len(s)-1], nil
+		}
+		return s, nil
+	}
+	return "", nil
+}
+
 // newObjFrom wraps members (already de-duplicated) and builds the lookup index up front so reads never write.
 func newObjFrom(ms []Member) *Obj {
 	o := &Obj{m: ms}
@@ -133,6 +176,59 @@ func (o *Obj) Get(k string) (json.RawMessage, bool) {
 		return o.m[i].Raw, true
 	}
 	return nil, false
+}
+
+// GetString returns the string value of k, or defaultValue if not present or not a string.
+func (o *Obj) GetString(k string, defaultValue string) string {
+	raw, ok := o.Get(k)
+	if !ok || len(raw) == 0 {
+		return defaultValue
+	}
+	// Try to unquote if it's a JSON string
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s
+	}
+	// Fallback: treat as raw string (strip quotes if present)
+	s = string(raw)
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		return s[1 : len(s)-1]
+	}
+	return s
+}
+
+// GetBool returns the boolean value of k, or defaultValue if not present or not a boolean.
+func (o *Obj) GetBool(k string, defaultValue bool) bool {
+	raw, ok := o.Get(k)
+	if !ok || len(raw) == 0 {
+		return defaultValue
+	}
+	var b bool
+	if err := json.Unmarshal(raw, &b); err == nil {
+		return b
+	}
+	// Fallback: check string values
+	s := string(raw)
+	if s == "true" {
+		return true
+	}
+	if s == "false" {
+		return false
+	}
+	return defaultValue
+}
+
+// Float returns the float64 value of k, or 0 if not present or not a number.
+func (o *Obj) Float(k string) float64 {
+	raw, ok := o.Get(k)
+	if !ok || len(raw) == 0 {
+		return 0
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err == nil {
+		return f
+	}
+	return 0
 }
 
 // Set stores v under k, encoding it compactly (UTF-8, no HTML escaping, Python float repr). An existing key keeps

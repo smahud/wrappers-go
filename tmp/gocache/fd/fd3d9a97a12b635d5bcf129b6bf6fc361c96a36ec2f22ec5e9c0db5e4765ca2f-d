@@ -1,0 +1,8 @@
+./antibot.go
+./cooldown.go
+./failure.go
+./manifest.go
+./payload.go
+./pyconv.go
+./retryafter.go
+./taxonomy.go

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/smahud/wrappers-go/internal/jsonedit"
 )
 
 // Persister is the only interface of the model plane: durable storage of profiles and alias bindings (the
@@ -17,6 +19,12 @@ type Persister interface {
 	LoadAliases(provider string) ([]AliasBinding, error)
 	SaveProfiles(provider string, profiles []ModelProfile) error
 	SaveAlias(provider string, binding AliasBinding) error
+	RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string) error
+	GetModelStatus(modelID, accountScope, endpoint string) (*jsonedit.Obj, bool, error)
+	GetRecentNegativeScopes(model string, ttlSec float64) map[string]float64
+	GetEffectiveStatus(modelID, accountScope string) (*jsonedit.Obj, bool, error)
+	EffectiveStatusMap(accountScope, endpoint string) (map[string]*jsonedit.Obj, error)
+	ContextObservationsMap() (map[string][]ContextObservation, error)
 }
 
 // Options configures a Local registry. The zero value uses the embedded manifests, no persistence and the wall
@@ -253,6 +261,11 @@ func (l *Local) RegisterProfile(p ModelProfile, persist bool) error {
 // persisted.
 func (l *Local) BindAlias(b AliasBinding) error {
 	return l.bindMany([]AliasBinding{b})
+}
+
+// BindMany binds multiple aliases atomically; all succeed or none are persisted.
+func (l *Local) BindMany(bs []AliasBinding) error {
+	return l.bindMany(bs)
 }
 
 // BindExplicitAliases binds every alias in aliases to target (canonicalised with the provider prefix) under

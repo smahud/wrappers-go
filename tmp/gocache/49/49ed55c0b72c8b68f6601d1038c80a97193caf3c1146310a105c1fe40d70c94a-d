@@ -1,0 +1,4 @@
+./encode.go
+./errors.go
+./obj.go
+./scan.go

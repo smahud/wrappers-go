@@ -23,7 +23,7 @@ type cliOpts struct {
 const cliProg = "wrapper-scope"
 
 const cliUsage = "usage: " + cliProg + " [-h] [--repo-dir REPO_DIR] [--wrapper WRAPPER] [--inference-only]\n" +
-	"                     [--include-dashboard] [--format {names,install,json}]\n"
+	"                     [--include-dashboard] [--format {names,install,json}]"
 
 var cliLongOpts = []string{"--repo-dir", "--wrapper", "--inference-only", "--include-dashboard", "--format", "--help"}
 
@@ -204,7 +204,13 @@ func runSelection(o cliOpts, stdout, stderr io.Writer) error {
 			if !ok {
 				return fail("invalid service port for %s", s.name)
 			}
-			fmt.Fprintf(stdout, "%s|%s|wrapper-%s.service|http://127.0.0.1:%d/health\n", s.name, s.name, s.name, port)
+			// Use module field from wrappers.json as the directory path (e.g., "cmd/nvidia-python")
+			// This matches the Go monorepo structure where source is under cmd/<service>/
+			module, _ := s.obj.Str("module")
+			if module == "" {
+				module = s.name // fallback to name if module not set
+			}
+			fmt.Fprintf(stdout, "%s|%s|wrapper-%s.service|http://127.0.0.1:%d/health\n", s.name, module, s.name, port)
 		}
 	default:
 		for _, s := range sel {

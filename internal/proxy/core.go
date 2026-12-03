@@ -179,11 +179,15 @@ func (c *Core) Do(ctx context.Context, r *Request) (*Result, *Reply) {
 			}
 		}()
 
-		lease, waitedMs, err := pool.Acquire(ctx, keypool.AcquireReq{
+		// Acquire key and measure wait time for telemetry
+		acquireStart := time.Now()
+		lease, err := pool.Acquire(ctx, keypool.AcquireReq{
 			Model:   callPlan.Model.ProviderModelID,
 			Exclude: exclude,
 			Abort:   abort,
 		})
+		waitedMs := time.Since(acquireStart)
+
 		if err != nil {
 			if errors.Is(err, keypool.ErrNoKey) {
 				// Exhaustion response - include model_id per Python
@@ -192,11 +196,9 @@ func (c *Core) Do(ctx context.Context, r *Request) (*Result, *Reply) {
 			return nil, &Reply{Status: 500, Header: http.Header{}, Body: []byte(fmt.Sprintf(`{"error":{"message":"key acquire failed: %s","type":"server_error"}}`, err.Error()))}
 		}
 
-		if waitedMs != nil {
+		if waitedMs > 0 {
 			// Accumulate pacing wait time for telemetry (matches Python's use of waited_ms)
-			if w, ok := waitedMs.(keypool.WaitedMs); ok {
-				totalWaitedMs += float64(w)
-			}
+			totalWaitedMs += float64(waitedMs.Milliseconds())
 		}
 
 		attemptStart := time.Now()

@@ -30,7 +30,7 @@ type Deps struct {
 	Store   *respstore.Store
 	Metrics *metrics.Recorder
 	Pool    interface {
-		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, interface{}, error)
+		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, keypool.WaitedMs, error)
 		TotalKeys() int
 		AvailableKeys() int
 		Stats() []keypool.KeyStats
@@ -133,7 +133,7 @@ type handlers struct {
 	store   *respstore.Store
 	metrics *metrics.Recorder
 	pool    interface {
-		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, interface{}, error)
+		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, keypool.WaitedMs, error)
 		TotalKeys() int
 		AvailableKeys() int
 		Stats() []keypool.KeyStats
@@ -815,7 +815,10 @@ func (h *handlers) metricsChartHourly(w *httpx.Writer, r *http.Request) {
 // stats handles GET /stats.
 func (h *handlers) stats(w *httpx.Writer, r *http.Request) {
 	jsonStore := h.metrics.JSON()
-	summary := jsonStore.Summary("24h")
+	summary, err := jsonStore.Summary("24h")
+	if err != nil {
+		summary = metrics.Summary{}
+	}
 
 	// Build key pool health
 	availableKeys := h.pool.AvailableKeys()

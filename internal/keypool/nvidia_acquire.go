@@ -95,6 +95,11 @@ func (p *NvidiaPool) Acquire(ctx context.Context, r AcquireReq) (*Lease, WaitedM
 	}
 }
 
+// AcquireWithWaited is an alias for Acquire for compatibility with code expecting the 3-value return.
+func (p *NvidiaPool) AcquireWithWaited(ctx context.Context, r AcquireReq) (*Lease, WaitedMs, error) {
+	return p.Acquire(ctx, r)
+}
+
 // admitOnce is one pass of the admission loop under the pool lock. It returns
 // the lease on admission, a non-empty reason when the call must give up, or
 // the sleep duration when the caller must wait.

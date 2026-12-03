@@ -1,0 +1,14 @@
+./abort.go
+./config.go
+./core.go
+./entry.go
+./errors.go
+./nvidia.go
+./nvidia429.go
+./nvidia_acquire.go
+./nvidia_extra.go
+./pool.go
+./scan.go
+./scope.go
+./secret.go
+./stats.go

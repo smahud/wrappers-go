@@ -26,9 +26,59 @@ import (
 	"github.com/smahud/wrappers-go/internal/pump"
 	"github.com/smahud/wrappers-go/internal/regclient"
 	"github.com/smahud/wrappers-go/internal/respstore"
+	"github.com/smahud/wrappers-go/internal/sse"
 	"github.com/smahud/wrappers-go/internal/svc/nous/policy"
 	"github.com/smahud/wrappers-go/internal/translate/msgstream"
+	"github.com/smahud/wrappers-go/internal/translate/responses"
 )
+
+// chainedTranslator chains two sse.Translator implementations.
+type chainedTranslator struct {
+	first  sse.Translator
+	second sse.Translator
+}
+
+func newChainedTranslator(first, second sse.Translator) *chainedTranslator {
+	return &chainedTranslator{first: first, second: second}
+}
+
+func (c *chainedTranslator) Frame(f sse.Frame, emit func([]byte)) (stop bool, err error) {
+	// First translator processes the frame, emits to intermediate buffer
+	var intermediate []byte
+	stop, err = c.first.Frame(f, func(b []byte) {
+		intermediate = append(intermediate, b...)
+	})
+	if stop || err != nil {
+		return stop, err
+	}
+	// Second translator processes the intermediate output
+	if len(intermediate) > 0 {
+		// Create a frame from intermediate output
+		interFrame := sse.Frame{
+			Raw:    intermediate,
+			Done:   false,
+			Event:  "",
+			Data:   intermediate,
+			Retry:  "0",
+			Comment: false,
+		}
+		return c.second.Frame(interFrame, emit)
+	}
+	return false, nil
+}
+
+func (c *chainedTranslator) EOF(emit func([]byte)) {
+	c.first.EOF(func(b []byte) {
+		// Second translator's EOF
+		c.second.EOF(emit)
+	})
+}
+
+func (c *chainedTranslator) Fail(cause error, emit func([]byte)) {
+	c.first.Fail(cause, func(b []byte) {
+		c.second.Fail(cause, emit)
+	})
+}
 
 // Mount registers all Nous routes on the router.
 func Mount(r *httpx.Router, d *proxy.Deps) {
@@ -139,6 +189,14 @@ func (h *Handler) writeError(w *httpx.Writer, status int, typ, message string, s
 	return w.Fail(status, nil, body)
 }
 
+// genRequestID generates a request ID from the x-request-id header or a timestamp-based fallback.
+func (h *Handler) genRequestID(r *http.Request) string {
+	if rid := r.Header.Get("x-request-id"); rid != "" {
+		return rid
+	}
+	return fmt.Sprintf("%d", time.Now().UnixNano())
+}
+
 // withScope creates a keypool scope for the request and returns a cleanup function.
 // This provides the lease leak backstop (KEYPOOL-041..044).
 func (h *Handler) withScope(r *http.Request) (*http.Request, func()) {
@@ -153,7 +211,11 @@ func (h *Handler) withScope(r *http.Request) (*http.Request, func()) {
 }
 
 // Init initializes the handler with dependencies.
-func (h *Handler) Init(keyPool *keypool.Pool, metricsRec *metrics.Recorder, modelStore *model.Local, modelState *modelstore.StateStore, respStore *respstore.Store, catalog *catalog.Catalog, modelRegistry *regclient.Client, log *logx.Logger) {
+func (h *Handler) Init(deps *proxy.Deps, keyPool *keypool.Pool, metricsRec *metrics.Recorder, modelStore *model.Local, modelState *modelstore.StateStore, respStore *respstore.Store, catalog *catalog.Catalog, modelRegistry *regclient.Client, log *logx.Logger) {
+	h.deps = deps
+	if h.deps == nil {
+		panic("DEBUG-V2: deps is nil!")
+	}
 	h.metricsRec = metricsRec
 	h.modelStore = modelStore
 	h.modelState = modelState
@@ -189,8 +251,10 @@ func (h *Handler) GetTracker() *httpx.Tracker {
 // Health returns the health status.
 func (h *Handler) Health(w *httpx.Writer, r *http.Request) {
 	available := 0
-	if pool, ok := h.deps.Pool.(*keypool.Pool); ok {
-		available = pool.AvailableKeys()
+	if h.deps != nil && h.deps.Pool != nil {
+		if pool, ok := h.deps.Pool.(*keypool.Pool); ok {
+			available = pool.AvailableKeys()
+		}
 	}
 
 	hasOAuth := h.readAuthToken() != ""
@@ -199,11 +263,41 @@ func (h *Handler) Health(w *httpx.Writer, r *http.Request) {
 		status = "degraded"
 	}
 
-	metricsSnap := h.metricsRec.Snapshot()
-	catalogAge, ok, _ := h.modelState.CatalogAgeSec()
+	var metricsSnap metrics.Summary
+	if h.metricsRec != nil {
+		metricsSnap, _ = h.metricsRec.JSON().Summary("24h")
+	}
+
 	catalogAgeVal := 0.0
-	if ok {
-		catalogAgeVal = catalogAge
+	if h.modelState != nil {
+		catalogAge, ok, _ := h.modelState.CatalogAgeSec()
+		if ok {
+			catalogAgeVal = catalogAge
+		}
+	}
+
+	var mrStats map[string]interface{}
+	if h.modelRegistry != nil {
+		s := h.modelRegistry.Stats()
+		mrStats = map[string]interface{}{
+			"enabled":              s.Enabled,
+			"queue_depth":          s.QueueDepth,
+			"queue_limit":          s.QueueLimit,
+			"dropped_observations": s.DroppedObservations,
+			"failed_posts":         s.FailedPosts,
+			"consecutive_failures": s.ConsecutiveFailures,
+			"circuit_open":         s.CircuitOpen,
+			"worker_running":       s.WorkerRunning,
+		}
+	} else {
+		mrStats = map[string]interface{}{}
+	}
+
+	var catStatus string
+	if h.catalog != nil {
+		catStatus = string(h.catalog.Status().Bytes())
+	} else {
+		catStatus = "unknown"
 	}
 
 	body := map[string]interface{}{
@@ -222,9 +316,9 @@ func (h *Handler) Health(w *httpx.Writer, r *http.Request) {
 		"available":            available,
 		"live_keys":            h.keyPoolAllStats(),
 		"metrics":              metricsSnap,
-		"model_registry":       h.modelRegistry.Stats(),
+		"model_registry":       mrStats,
 		"catalog_age_sec":      catalogAgeVal,
-		"catalog_state":        h.catalog.Status(),
+		"catalog_state":        catStatus,
 	}
 	_ = h.writeJSON(w, http.StatusOK, body)
 }
@@ -259,7 +353,30 @@ func metricsSnapToMap(s metrics.Summary) map[string]interface{} {
 
 func (h *Handler) keyPoolAllStats() []map[string]interface{} {
 	if pool, ok := h.deps.Pool.(*keypool.Pool); ok {
-		return pool.AllStats()
+		stats := pool.AllStats()
+		out := make([]map[string]interface{}, len(stats))
+		for i, s := range stats {
+			out[i] = map[string]interface{}{
+				"label":                 s.Label,
+				"current_rpm":           s.CurrentRPM,
+				"in_flight":             s.InFlight,
+				"effective_load":        s.EffectiveLoad,
+				"hard_blocked":          s.HardBlocked,
+				"hard_blocked_remaining": s.HardBlockedRemaining,
+				"block_reason":          s.BlockReason,
+				"model_blocks":          s.ModelBlocks,
+				"total_requests":        s.TotalRequests,
+				"total_429s":            s.Total429s,
+				"total_failures":        s.TotalFailures,
+			}
+			if s.SoftRPM != nil {
+				out[i]["soft_rpm"] = *s.SoftRPM
+			}
+			if s.HardRPM != nil {
+				out[i]["hard_rpm"] = *s.HardRPM
+			}
+		}
+		return out
 	}
 	return nil
 }
@@ -398,13 +515,13 @@ func (h *Handler) ModelDetail(w *httpx.Writer, r *http.Request) {
 
 // Metrics returns the metrics snapshot.
 func (h *Handler) Metrics(w *httpx.Writer, r *http.Request) {
-	sum := h.metricsRec.JSON().Summary("24h")
+	sum, _ := h.metricsRec.JSON().Summary("24h")
 	_ = h.writeJSON(w, http.StatusOK, metricsSnapToMap(sum))
 }
 
 // MetricsProm returns Prometheus-format metrics.
 func (h *Handler) MetricsProm(w *httpx.Writer, r *http.Request) {
-	sum := h.metricsRec.JSON().Summary("24h")
+	sum, _ := h.metricsRec.JSON().Summary("24h")
 	m := metricsSnapToMap(sum)
 	lines := []string{
 		fmt.Sprintf(`# HELP wrapper_nous_requests_total Total requests
@@ -545,7 +662,7 @@ func (h *Handler) MetricsModelStatus(w *httpx.Writer, r *http.Request) {
 	if ok {
 		catalogAgeVal = catalogAge
 	}
-	states, _ := h.modelState.EffectiveStatusMap("nous", "", "")
+	states, _ := h.modelState.EffectiveStatusMap("nous", "")
 	_ = h.writeJSON(w, http.StatusOK, map[string]interface{}{
 		"provider":        "nous",
 		"catalog_age_sec": catalogAgeVal,
@@ -1683,8 +1800,13 @@ func (h *Handler) handleMessages(w *httpx.Writer, r *http.Request, path string) 
 	}
 
 	if isStream {
-		state := msgstream.NewNousState(chatBody.GetString("model", ""), msgstream.Clock{})
-		tx := &msgstream.NousTranslator{State: state}
+		tx := msgstream.NewChatToAnthropic(msgstream.Options{
+			Style:          msgstream.StyleNous,
+			Model:          chatBody.GetString("model", ""),
+			RequestID:      h.genRequestID(r),
+			ExpectThinking: false,
+			Clock:          msgstream.Clock{},
+		})
 		_ = proxy.WriteResult(w, res, rep, isStream, tx, pump.Opts{
 			Heartbeat: pump.HeartbeatPaced,
 			Interval:  time.Duration(settings.HeartbeatMS) * time.Millisecond,
@@ -1969,8 +2091,9 @@ func (h *Handler) handleResponses(w *httpx.Writer, r *http.Request, path string)
 
 		// Translate Anthropic -> Chat -> Responses
 		if isStream {
-			state := msgstream.NewNousState(chatBody.GetString("model", ""), msgstream.Clock{})
-			tx := &msgstream.NousTranslator{State: state}
+			anth2chat := msgstream.NewAnthropicToChat(chatBody.GetString("model", ""), msgstream.Clock{})
+			chat2resp := responses.NewChatToResponses(chatBody.GetString("model", ""), time.Now)
+			tx := newChainedTranslator(anth2chat, chat2resp)
 			_ = proxy.WriteResult(w, res, rep, isStream, tx, pump.Opts{
 				Heartbeat: pump.HeartbeatPaced,
 				Interval:  time.Duration(settings.HeartbeatMS) * time.Millisecond,
@@ -2236,7 +2359,7 @@ func (h *Handler) handleModels(w *httpx.Writer, r *http.Request) {
 		enriched = append(enriched, h.getModelMeta(mid, upstream))
 	}
 
-	statusMap, _ := h.modelState.EffectiveStatusMap("nous", "", "")
+	statusMap, _ := h.modelState.EffectiveStatusMap("nous", "")
 	for i, m := range deduped {
 		mid := m["id"].(string)
 		if st, ok := statusMap[mid]; ok && st != nil {

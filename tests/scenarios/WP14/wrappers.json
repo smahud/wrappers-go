@@ -51,7 +51,7 @@
   "dashboard": {
     "status": "production",
     "port": 9106,
-    "module": "app",
+    "module": "cmd/dashboard",
     "structure": "control_service",
     "single_operational_dashboard": true
   }

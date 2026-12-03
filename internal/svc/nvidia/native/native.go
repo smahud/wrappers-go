@@ -1047,7 +1047,8 @@ func validateMaxTokens(bodyObj *jsonedit.Obj) error {
 				continue
 			}
 			// Check if it's a float (not an integer)
-			if f, ok := bodyObj.Float(key); ok {
+			f := bodyObj.Float(key)
+			if f > 0 {
 				if f <= 0 || f != float64(int64(f)) {
 					return fmt.Errorf("%s must be a positive integer", key)
 				}
@@ -1136,6 +1137,20 @@ var CURATED_GENAI = []string{
 // BUILD_MODEL_IDS is populated from the Build catalog at runtime.
 // Parity: common/nvidia_build_catalog.py BUILD_MODEL_IDS
 var BUILD_MODEL_IDS = []string{}
+
+// ResetGlobalStateForTests resets package-level global state for test isolation.
+// This should be called in TestMain and/or t.Cleanup to ensure tests don't interfere with each other.
+func ResetGlobalStateForTests() {
+	retiredModelsMu.Lock()
+	retiredModels = make(map[string]struct{})
+	retiredModelsMu.Unlock()
+
+	unavailableModelsMu.Lock()
+	unavailableModels = make(map[string]struct{})
+	unavailableModelsMu.Unlock()
+
+	BUILD_MODEL_IDS = []string{}
+}
 
 // isStrictBlockUnavailableModels enables blocking models with state="unknown".
 // Read from env per request via envFunc (R6: no os.Getenv in svc/**).

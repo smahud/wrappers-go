@@ -241,15 +241,11 @@ func (s *Settings) Policy() *proxy.Policy {
 		RetryHeaderDeadline: func(stream bool, body *jsonedit.Obj) time.Duration {
 			return 0 // Nous has no header deadline
 		},
-		Exhausted: func(triedKeys, maxAttempts int, modelID string, status int, body []byte, headers http.Header) *proxy.Reply {
+		Exhausted: func(triedKeys, maxAttempts int, modelID string) *proxy.Reply {
 			// Nous exhaustion: aggregate failure message with last status
 			msg := "All configured Nous credentials failed or are rate-limited. Last error: rate limit exceeded"
 			if modelID != "" {
 				msg = fmt.Sprintf("All configured Nous credentials failed or are rate-limited for model %s. Last error: rate limit exceeded", modelID)
-			}
-			// Include last status/body if available (per Python behavior)
-			if status > 0 && len(body) > 0 {
-				msg = fmt.Sprintf("All configured Nous credentials failed or are rate-limited for model %s. Last error: HTTP %d: %s", modelID, status, string(body))
 			}
 			responseBody := fmt.Sprintf(`{"error":{"message":"%s","type":"rate_limit_error"}}`, msg)
 			return &proxy.Reply{
@@ -259,9 +255,9 @@ func (s *Settings) Policy() *proxy.Policy {
 			}
 		},
 		FastFail: func(modelID string, modelState interface {
-			RecentNegativeScopes(model string, ttlSec float64) (map[string]float64, error)
-			EffectiveStatusFor(model string) (*jsonedit.Obj, error)
-			RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string) error
+			RecentNegativeScopes(model string, ttlSec float64) map[string]float64
+			EffectiveStatusFor(model string) map[string]interface{}
+			RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string)
 		}, liveKeyCount int, ttlSec float64) (string, bool) {
 			// Nous does not have fast-fail for dead models
 			return "", false

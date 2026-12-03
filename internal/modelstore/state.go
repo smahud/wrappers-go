@@ -586,6 +586,36 @@ func (s *StateStore) contextObservations(modelID string, one bool) (map[string][
 	return out, rows.Err()
 }
 
+// RecordObservation records a model observation for the central registry.
+// This implements the Persister.RecordObservation method.
+func (s *StateStore) RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string) error {
+	return s.db.write(func(tx *sql.Tx) error {
+		nowSec := s.db.nowSec()
+		_, err := tx.Exec(`
+			INSERT INTO model_observations
+			(provider, model_id, credential, endpoint, http_status, reason_code, reason_detail, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`, s.provider, modelID, credential, endpoint, status, reasonCode, reasonDetail, nowSec)
+		return err
+	})
+}
+
+// GetModelStatus returns the effective status for a model (for the FastFail check).
+func (s *StateStore) GetModelStatus(modelID, accountScope, endpoint string) (*jsonedit.Obj, bool, error) {
+	return s.EffectiveStatusFor(modelID, accountScope)
+}
+
+// GetRecentNegativeScopes returns recent negative scopes for a model (for the FastFail check).
+func (s *StateStore) GetRecentNegativeScopes(model string, ttlSec float64) map[string]float64 {
+	// TODO: Implement based on Python reference behavior
+	return map[string]float64{}
+}
+
+// GetEffectiveStatus returns the effective status for a model.
+func (s *StateStore) GetEffectiveStatus(modelID, accountScope string) (*jsonedit.Obj, bool, error) {
+	return s.EffectiveStatusFor(modelID, accountScope)
+}
+
 // parseLimits decodes limits_json; non-positive/non-int values count as absent, like positive_int().
 func parseLimits(doc string) (model.ContextLimits, error) {
 	o, err := jsonedit.Parse([]byte(doc))

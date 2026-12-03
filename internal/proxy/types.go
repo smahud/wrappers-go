@@ -75,7 +75,7 @@ type Policy struct {
 type Deps struct {
 	Core *Core
 	Pool interface {
-		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, interface{}, error)
+		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, error)
 		TotalKeys() int
 	}
 	Model   *model.Local
@@ -95,6 +95,7 @@ type Request struct {
 	Body        []byte
 	Model       string
 	Stream      bool
+	TargetURL   string // For native surfaces that need to override upstream URL
 	ReturnEarly func(status int, body []byte) bool
 }
 

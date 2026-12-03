@@ -37,6 +37,11 @@ type Settings struct {
 	CompatLayerEnv           string  // COMPATIBILITY_LAYER raw value
 	ResponsesUpstreamModeEnv string  // RESPONSES_UPSTREAM_MODE raw value
 	CompatProbeTTLSec        float64 // COMPATIBILITY_PROBE_TTL_SEC
+
+	// Last exhaustion state (populated at runtime by the proxy core)
+	LastExhaustedStatus  int
+	LastExhaustedBody    []byte
+	LastExhaustedHeaders http.Header
 }
 
 // SettingsFromView builds Settings from an envfile.View.
@@ -114,14 +119,14 @@ func Policy(s Settings, compat *responses.Compat, store *respstore.Store, modelL
 		// Exhaustion: preserve last failure status and error data (per Python).
 		// Returns actual last failure status when it's a retryable error class (429, 401, 402, 403, 408, 409),
 		// otherwise 429. Preserves upstream error body and headers including retry-after.
-		Exhausted: func(tried, maxAttempts int, modelID string, lastStatus int, lastBody []byte, lastHeaders http.Header) *proxy.Reply {
+		Exhausted: func(tried, maxAttempts int, modelID string) *proxy.Reply {
 			// Use last status if it's a retryable error class, otherwise 429
-			status := lastStatus
+			status := s.LastExhaustedStatus
 			if status != 429 && status != 401 && status != 402 && status != 403 && status != 408 && status != 409 {
 				status = 429
 			}
 			// Use last body if available, otherwise default message
-			body := lastBody
+			body := s.LastExhaustedBody
 			if len(body) == 0 {
 				bodyObj := jsonedit.NewObj()
 				err := jsonedit.NewObj()
@@ -136,11 +141,11 @@ func Policy(s Settings, compat *responses.Compat, store *respstore.Store, modelL
 			}
 			// Build headers: merge last headers with retry-after (preserve upstream if present)
 			h := http.Header{}
-			for k, v := range lastHeaders {
+			for k, v := range s.LastExhaustedHeaders {
 				h[k] = v
 			}
 			// Python: headers={**last_headers, "retry-after": last_headers.get('retry-after', retry_after)}
-			if upstreamRetryAfter := lastHeaders.Get("Retry-After"); upstreamRetryAfter != "" {
+			if upstreamRetryAfter := s.LastExhaustedHeaders.Get("Retry-After"); upstreamRetryAfter != "" {
 				h.Set("Retry-After", upstreamRetryAfter)
 			} else {
 				h.Set("Retry-After", fmt.Sprintf("%d", s.KeyExhaustedRetryAfter))
@@ -153,16 +158,16 @@ func Policy(s Settings, compat *responses.Compat, store *respstore.Store, modelL
 
 		// FastFail for dead models (R-DEAD1)
 		FastFail: func(providerModelID string, modelState interface {
-			RecentNegativeScopes(model string, ttlSec float64) (map[string]float64, error)
-			EffectiveStatusFor(model string) (*jsonedit.Obj, error)
-			RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string) error
+			RecentNegativeScopes(model string, ttlSec float64) map[string]float64
+			EffectiveStatusFor(model string) map[string]interface{}
+			RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string)
 		}, liveKeyCount int, fastFailTTL float64) (string, bool) {
 			if liveKeyCount == 0 {
 				return "", false
 			}
 			// Check if all keys have negative scope for this model
-			scopes, err := modelState.RecentNegativeScopes(providerModelID, fastFailTTL)
-			if err != nil || scopes == nil {
+			scopes := modelState.RecentNegativeScopes(providerModelID, fastFailTTL)
+			if scopes == nil {
 				return "", false
 			}
 			if len(scopes) == liveKeyCount && liveKeyCount > 0 {

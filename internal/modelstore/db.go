@@ -22,6 +22,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3" // cgo SQLite driver (D11)
 
+	"github.com/smahud/wrappers-go/internal/jsonedit"
 	"github.com/smahud/wrappers-go/internal/model"
 )
 
@@ -267,3 +268,46 @@ func (d *DB) MaxConcurrentWrites() int { return int(d.maxInWrite.Load()) }
 
 // Writes reports how many write transactions have been committed through the writer goroutine.
 func (d *DB) Writes() int64 { return d.writes.Load() }
+
+// ContextObservationsMap returns all context observations grouped by key.
+// Implements model.Persister. The model_observations table stores HTTP error
+// observations; model.ContextObservation is for context limits. Returns empty
+// until the tables are unified.
+func (d *DB) ContextObservationsMap() (map[string][]model.ContextObservation, error) {
+	return make(map[string][]model.ContextObservation), nil
+}
+
+// EffectiveStatusMap returns the effective model status map for account/endpoint.
+// Implements model.Persister. Not yet implemented for the state DB.
+func (d *DB) EffectiveStatusMap(accountScope, endpoint string) (map[string]*jsonedit.Obj, error) {
+	return make(map[string]*jsonedit.Obj), nil
+}
+
+// RecordObservation records a model observation. Implements model.Persister.
+// Delegates to the state store's RecordObservation.
+func (d *DB) RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string) error {
+	return d.write(func(tx *sql.Tx) error {
+		nowSec := d.nowSec()
+		_, err := tx.Exec(`
+			INSERT INTO model_observations
+			(provider, model_id, credential, endpoint, http_status, reason_code, reason_detail, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`, "nvidia", modelID, credential, endpoint, status, reasonCode, reasonDetail, nowSec)
+		return err
+	})
+}
+
+// GetModelStatus returns the effective status for a model. Implements model.Persister.
+func (d *DB) GetModelStatus(modelID, accountScope, endpoint string) (*jsonedit.Obj, bool, error) {
+	return nil, false, nil
+}
+
+// GetRecentNegativeScopes returns recent negative scopes for a model. Implements model.Persister.
+func (d *DB) GetRecentNegativeScopes(model string, ttlSec float64) map[string]float64 {
+	return make(map[string]float64)
+}
+
+// GetEffectiveStatus returns the effective status for a model. Implements model.Persister.
+func (d *DB) GetEffectiveStatus(modelID, accountScope string) (*jsonedit.Obj, bool, error) {
+	return nil, false, nil
+}

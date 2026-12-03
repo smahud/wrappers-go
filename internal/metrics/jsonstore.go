@@ -561,6 +561,97 @@ func (j *JSONStore) HourlyChart(hours int) []HourlyPoint {
 	return out
 }
 
+// Summary returns the metrics summary for the given window (e.g., "24h").
+// This is a simplified version for the JSON store.
+func (j *JSONStore) Summary(window string) (Summary, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+
+	now := unixSeconds(j.clock.Now())
+	since := now - float64(WindowSecs(window))
+
+	var totalRequests, promptTokens, completionTokens, cachedTokens, totalTokens int64
+	var latencies []float64
+	var rateLimitedCount, totalRetries, totalPacingMs, pacedRequests, streamingCount int64
+	var ttfts []float64
+	var errors int64
+
+	// Iterate through hourly buckets to aggregate
+	for _, bucket := range j.hourlyOrder {
+		if float64(bucket) < since {
+			continue
+		}
+		h := j.hourly[bucket]
+		if h == nil {
+			continue
+		}
+		totalRequests += h.Requests
+		// Note: JSONStore doesn't track all the detailed metrics that SQLStore does
+		// This is a best-effort approximation
+	}
+
+	// Calculate derived metrics
+	cachePct := 0.0
+	if totalTokens != 0 {
+		cachePct = round1(float64(cachedTokens) / float64(totalTokens) * 100)
+	}
+
+	avgLatencyMs := 0.0
+	if len(latencies) > 0 {
+		var sum float64
+		for _, l := range latencies {
+			sum += l
+		}
+		avgLatencyMs = sum / float64(len(latencies))
+	}
+
+	p95LatencyMs := 0.0
+	p99LatencyMs := 0.0
+	if len(latencies) > 0 {
+		// Simple percentile calculation (not exact without all data)
+		// For now return 0 as we don't store individual latencies
+	}
+
+	avgTtftMs := 0.0
+	if len(ttfts) > 0 {
+		var sum float64
+		for _, t := range ttfts {
+			sum += t
+		}
+		avgTtftMs = sum / float64(len(ttfts))
+	}
+
+	errorRate := 0.0
+	if totalRequests > 0 {
+		errorRate = round1(float64(errors) / float64(totalRequests) * 100)
+	}
+
+	return Summary{
+		Window:           window,
+		TotalRequests:    totalRequests,
+		PromptTokens:     promptTokens,
+		CompletionTokens: completionTokens,
+		CachedTokens:     cachedTokens,
+		TotalTokens:      totalTokens,
+		CacheHitPct:      cachePct,
+		AvgLatencyMs:     avgLatencyMs,
+		P95LatencyMs:     p95LatencyMs,
+		P99LatencyMs:     p99LatencyMs,
+		RateLimitedCount: rateLimitedCount,
+		TotalRetries:     totalRetries,
+		TotalPacingMs:    totalPacingMs,
+		PacedRequests:    pacedRequests,
+		StreamingCount:   streamingCount,
+		AvgTtftMs:        avgTtftMs,
+		ReqPerMin:        0,
+		ReqPer5Min:       0,
+		ReqPerHour:       0,
+		ReqPerDay:        0,
+		Errors:           errors,
+		ErrorRate:        errorRate,
+	}, nil
+}
+
 func floorDiv(a, b int64) int64 {
 	q := a / b
 	if (a%b != 0) && ((a < 0) != (b < 0)) {

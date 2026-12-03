@@ -189,15 +189,16 @@ func (s *Source) Load() (*Wrappers, error) {
 }
 
 // canonicalSignature returns a compact JSON rendering of the wrappers object with keys sorted
-// alphabetically, matching Python's json.dumps(obj, sort_keys=True) behavior.
+// alphabetically at ALL nesting levels, matching Python's json.dumps(obj, sort_keys=True) behavior.
 func canonicalSignature(entries *jsonedit.Obj) string {
 	members := entries.Members()
 	// Sort members by key.
 	sort.Slice(members, func(i, j int) bool { return members[i].Key < members[j].Key })
-	// Build a new object with sorted keys.
+	// Build a new object with sorted keys, recursively sorting nested objects.
 	sorted := jsonedit.NewObj()
 	for _, m := range members {
-		sorted.SetRaw(m.Key, m.Raw)
+		sortedRaw := sortKeysRecursive(m.Raw)
+		sorted.SetRaw(m.Key, sortedRaw)
 	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, sorted.Bytes()); err != nil {
@@ -205,6 +206,40 @@ func canonicalSignature(entries *jsonedit.Obj) string {
 		return ""
 	}
 	return compact.String()
+}
+
+// sortKeysRecursive recursively sorts all object keys in a JSON value to match
+// Python's json.dumps(obj, sort_keys=True) behavior.
+func sortKeysRecursive(raw json.RawMessage) json.RawMessage {
+	// Try to parse as object first
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err == nil {
+		// It's an object, sort its keys recursively
+		keys := make([]string, 0, len(obj))
+		for k := range obj {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		sortedObj := make(map[string]json.RawMessage, len(obj))
+		for _, k := range keys {
+			sortedObj[k] = sortKeysRecursive(obj[k])
+		}
+		result, _ := json.Marshal(sortedObj)
+		return result
+	}
+	// Try to parse as array
+	var arr []json.RawMessage
+	if err := json.Unmarshal(raw, &arr); err == nil {
+		// It's an array, sort keys in each element
+		sortedArr := make([]json.RawMessage, len(arr))
+		for i, elem := range arr {
+			sortedArr[i] = sortKeysRecursive(elem)
+		}
+		result, _ := json.Marshal(sortedArr)
+		return result
+	}
+	// Primitive value (string, number, bool, null) - return as-is
+	return raw
 }
 
 // Production is production_wrappers: the production entries in file order.

@@ -307,9 +307,9 @@ type poolAdapter struct {
 	*keypool.NvidiaPool
 }
 
-func (p poolAdapter) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, interface{}, error) {
-	lease, waitedMs, err := p.NvidiaPool.Acquire(ctx, r)
-	return lease, waitedMs, err
+func (p poolAdapter) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, error) {
+	lease, _, err := p.NvidiaPool.AcquireWithWaited(ctx, r)
+	return lease, err
 }
 
 // Run is the main entry point for the nvidia-python service.

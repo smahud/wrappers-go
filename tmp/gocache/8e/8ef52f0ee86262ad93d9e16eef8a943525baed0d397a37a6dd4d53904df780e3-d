@@ -1,0 +1,17 @@
+./aliases.go
+./build_catalog.go
+./callplan.go
+./catalog.go
+./catalog_ops.go
+./contracts.go
+./doc.go
+./identity.go
+./local.go
+./manifest.go
+./metadata.go
+./observation.go
+./observed.go
+./profilejson.go
+./pystr.go
+./sanitize.go
+./validation.go

@@ -275,7 +275,7 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 	var systemTexts []string
 
 	if sysRaw, ok := obj.Get("system"); ok && sysRaw != nil {
-		if sysStr, ok := jsonedit.ParseStringOrArray(sysRaw); ok {
+		if sysStr, err := jsonedit.ParseStringOrArray(sysRaw); err == nil && sysStr != "" {
 			systemTexts = append(systemTexts, sysStr)
 		}
 	}
@@ -304,7 +304,7 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 		if role == "system" || role == "developer" {
 			contentRaw, _ := mObj.Get("content")
 			if contentRaw != nil {
-				if contentStr, ok := jsonedit.ParseStringOrArray(contentRaw); ok && contentStr != "" {
+				if contentStr, err := jsonedit.ParseStringOrArray(contentRaw); err == nil && contentStr != "" {
 					systemTexts = append(systemTexts, contentStr)
 				}
 			}
@@ -341,8 +341,8 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 			}
 			contentStr := ""
 			if hasContent && contentRaw != nil {
-				var okParse bool
-				if contentStr, okParse = jsonedit.ParseStringOrArray(contentRaw); !okParse {
+				var errParse error
+				if contentStr, errParse = jsonedit.ParseStringOrArray(contentRaw); errParse != nil {
 					// Try to marshal as JSON
 					var v interface{}
 					json.Unmarshal(contentRaw, &v)
@@ -371,10 +371,10 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 		// First check if it's an array (starts with '[')
 		isArray := len(contentRaw) > 0 && contentRaw[0] == '['
 		var contentStr string
-		var okParse bool
 		if !isArray {
 			// Only try ParseStringOrArray for non-arrays
-			if contentStr, okParse = jsonedit.ParseStringOrArray(contentRaw); okParse {
+			if cStr, err := jsonedit.ParseStringOrArray(contentRaw); err == nil {
+				contentStr = cStr
 				// Simple string content
 				msg := jsonedit.NewObj()
 				msg.Set("role", role)
@@ -452,7 +452,7 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 				rc := ""
 				contentBlockRaw, _ := bObj.Get("content")
 				if contentBlockRaw != nil {
-					if rcStr, ok := jsonedit.ParseStringOrArray(contentBlockRaw); ok {
+					if rcStr, err := jsonedit.ParseStringOrArray(contentBlockRaw); err == nil {
 						rc = rcStr
 					} else {
 						var v interface{}
@@ -533,7 +533,7 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 					inputRaw, _ := tuObj.Get("input")
 					if inputRaw != nil {
 						var argsStr string
-						if inputStr, ok := jsonedit.ParseStringOrArray(inputRaw); ok {
+						if inputStr, err := jsonedit.ParseStringOrArray(inputRaw); err == nil {
 							argsStr = inputStr
 						} else {
 							var v interface{}

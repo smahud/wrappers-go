@@ -305,7 +305,7 @@ func buildService(ctx context.Context, rt *app.Runtime) (http.Handler, []app.Tas
 
 	// Initialize Nous service
 	nousHandler = &nous.Handler{}
-	nousHandler.Init(keyPool, metricsRec, modelStore, modelState, respStore, catalogSvc, modelRegistry, rt.Log)
+	nousHandler.Init(proxyDeps, keyPool, metricsRec, modelStore, modelState, respStore, catalogSvc, modelRegistry, rt.Log)
 
 	// Start background tasks
 	tasks := []app.Task{

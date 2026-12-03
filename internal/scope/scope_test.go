@@ -26,14 +26,14 @@ func repoWith(t *testing.T, content string) string {
 // stdDoc is the reference layout without the excluded provider.
 const stdDoc = `{
   "wrappers": {
-    "nvidia-python": {"port": 9101, "upstream": "NVIDIA NIM", "status": "production"},
-    "nous": {"port": 9102, "upstream": "Nous Research", "status": "production"},
-    "openrouter": {"port": 9103, "upstream": "OpenRouter", "status": "production"},
-    "opencode": {"port": 9104, "upstream": "OpenCode", "status": "pending"},
-    "blackbox": {"port": 9105, "upstream": "BLACKBOX AI", "status": "pending"},
-    "model-registry": {"port": 9200, "upstream": "internal", "status": "production", "service_kind": "internal"}
+    "nvidia-python": {"port": 9101, "upstream": "NVIDIA NIM", "status": "production", "module": "cmd/nvidia-python"},
+    "nous": {"port": 9102, "upstream": "Nous Research", "status": "production", "module": "cmd/nous"},
+    "openrouter": {"port": 9103, "upstream": "OpenRouter", "status": "production", "module": "cmd/openrouter"},
+    "opencode": {"port": 9104, "upstream": "OpenCode", "status": "pending", "module": "src.main"},
+    "blackbox": {"port": 9105, "upstream": "BLACKBOX AI", "status": "pending", "module": "src.main"},
+    "model-registry": {"port": 9200, "upstream": "internal", "status": "production", "service_kind": "internal", "module": "cmd/model-registry"}
   },
-  "dashboard": {"port": 9106, "status": "production", "module": "app"}
+  "dashboard": {"port": 9106, "status": "production", "module": "cmd/dashboard"}
 }`
 
 func mustLoad(t *testing.T, content string) *Wrappers {
@@ -389,7 +389,7 @@ func TestC_DEPLOY_004_select_services_adds_the_dashboard_with_port_validation(t 
 	if err != nil || len(s) != 1 || s[0].Name != "dashboard" {
 		t.Fatalf("%v %v", s, err)
 	}
-	if mod, _ := s[0].Obj.Str("module"); mod != "app" {
+	if mod, _ := s[0].Obj.Str("module"); mod != "cmd/dashboard" {
 		t.Fatalf("dashboard metadata lost: %v", s[0].Obj.Keys())
 	}
 	// Scope errors of the wrappers map win over the dashboard checks.
@@ -424,21 +424,21 @@ func TestC_DEPLOY_005_cli_names_install_and_json_formats(t *testing.T) {
 		{"inference only", []string{"--inference-only"}, "nvidia-python\nnous\nopenrouter\n", frozenLines, 0},
 		{"abbreviated option", []string{"--inference", "--form", "names"}, "nvidia-python\nnous\nopenrouter\n", frozenLines, 0},
 		{"install: registry first", []string{"--format", "install"},
-			"model-registry|model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n" +
-				"nvidia-python|nvidia-python|wrapper-nvidia-python.service|http://127.0.0.1:9101/health\n" +
-				"nous|nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" +
-				"openrouter|openrouter|wrapper-openrouter.service|http://127.0.0.1:9103/health\n", frozenLines, 0},
+			"model-registry|cmd/model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n" +
+				"nvidia-python|cmd/nvidia-python|wrapper-nvidia-python.service|http://127.0.0.1:9101/health\n" +
+				"nous|cmd/nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" +
+				"openrouter|cmd/openrouter|wrapper-openrouter.service|http://127.0.0.1:9103/health\n", frozenLines, 0},
 		{"install with dashboard last", []string{"--format", "install", "--include-dashboard", "--wrapper", "nous"},
-			"model-registry|model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n" +
-				"nous|nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" +
-				"dashboard|dashboard|wrapper-dashboard.service|http://127.0.0.1:9106/health\n", frozenLines, 0},
+			"model-registry|cmd/model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n" +
+				"nous|cmd/nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" +
+				"dashboard|cmd/dashboard|wrapper-dashboard.service|http://127.0.0.1:9106/health\n", frozenLines, 0},
 		{"names with dashboard", []string{"--include-dashboard"}, "nvidia-python\nnous\nopenrouter\nmodel-registry\ndashboard\n", frozenLines, 0},
 		{"dashboard only", []string{"--include-dashboard", "--wrapper", "dashboard"}, "dashboard\n", frozenLines, 0},
 		{"json", []string{"--format", "json", "--wrapper", "nous"},
-			`{"nous": {"port": 9102, "upstream": "Nous Research", "status": "production"}, "model-registry": {"port": 9200, "upstream": "internal", "status": "production", "service_kind": "internal"}}` + "\n",
+			`{"nous": {"port": 9102, "upstream": "Nous Research", "status": "production", "module": "cmd/nous"}, "model-registry": {"port": 9200, "upstream": "internal", "status": "production", "service_kind": "internal", "module": "cmd/model-registry"}}` + "\n",
 			frozenLines, 0},
 		{"json with dashboard", []string{"--format", "json", "--include-dashboard", "--wrapper", "dashboard"},
-			`{"dashboard": {"port": 9106, "status": "production", "module": "app"}}` + "\n", frozenLines, 0},
+			`{"dashboard": {"port": 9106, "status": "production", "module": "cmd/dashboard"}}` + "\n", frozenLines, 0},
 		// errors: exit 2, "[wrapper-scope][ERROR] <msg>", no frozen lines because the selection failed first
 		{"frozen explicit", []string{"--wrapper", "blackbox"}, "",
 			"[wrapper-scope][ERROR] blackbox: status=pending; pending wrapper is frozen. Do not read, analyze, edit, test, install, deploy, or probe this provider. An explicit wrapper flag does not reactivate it.\n", 2},
@@ -467,16 +467,16 @@ func TestC_DEPLOY_005_cli_names_install_and_json_formats(t *testing.T) {
 func TestC_DEPLOY_005_cli_install_port_errors_json_encoding_and_argument_errors(t *testing.T) {
 	// install: a bad port aborts with the documented text; lines already printed stay printed (Python prints one
 	// line at a time) and the exit code is 2.
-	bad := `{"wrappers": {"nous": {"status": "production", "port": 9102}, "alpha": {"status": "production", "port": true},
-	  "beta": {"status": "production", "port": 70000}, "model-registry": {"status": "production", "port": 9200}}}`
+	bad := `{"wrappers": {"nous": {"status": "production", "port": 9102, "module": "cmd/nous"}, "alpha": {"status": "production", "port": true, "module": "cmd/alpha"},
+	  "beta": {"status": "production", "port": 70000, "module": "cmd/beta"}, "model-registry": {"status": "production", "port": 9200, "module": "cmd/model-registry"}}}`
 	out, errs, code := cli(repoWith(t, bad), "--format", "install", "--wrapper", "nous")
-	if out != "model-registry|model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n"+
-		"nous|nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" || errs != "" || code != 0 {
+	if out != "model-registry|cmd/model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n"+
+		"nous|cmd/nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" || errs != "" || code != 0 {
 		t.Fatalf("good subset: %q %q %d", out, errs, code)
 	}
 	out, errs, code = cli(repoWith(t, bad), "--format", "install", "--wrapper", "nous", "--wrapper", "alpha")
-	if out != "model-registry|model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n"+
-		"nous|nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" ||
+	if out != "model-registry|cmd/model-registry|wrapper-model-registry.service|http://127.0.0.1:9200/health\n"+
+		"nous|cmd/nous|wrapper-nous.service|http://127.0.0.1:9102/health\n" ||
 		errs != "[wrapper-scope][ERROR] invalid service port for alpha\n" || code != 2 {
 		t.Fatalf("bool port: %q %q %d", out, errs, code)
 	}
@@ -557,7 +557,7 @@ func TestC_CONTRACT_001_active_scope_is_wrappers_json_status_and_coarena_is_abse
 		t.Fatalf("install order: %q", out)
 	}
 	// The dashboard control service is separate from the wrappers map and its port does not collide.
-	if out, _, code := cli(repo, "--include-dashboard", "--wrapper", "dashboard", "--format", "install"); out != "dashboard|dashboard|wrapper-dashboard.service|http://127.0.0.1:9106/health\n" || code != 0 {
+	if out, _, code := cli(repo, "--include-dashboard", "--wrapper", "dashboard", "--format", "install"); out != "dashboard|cmd/dashboard|wrapper-dashboard.service|http://127.0.0.1:9106/health\n" || code != 0 {
 		t.Fatalf("dashboard service: %q %d", out, code)
 	}
 	// Invalid or empty wrappers.json fails closed with the documented text.

@@ -591,9 +591,8 @@ type poolAdapter struct {
 	*keypool.NvidiaPool
 }
 
-func (p poolAdapter) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, interface{}, error) {
-	l, w, err := p.NvidiaPool.Acquire(ctx, r)
-	return l, w, err
+func (p poolAdapter) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, keypool.WaitedMs, error) {
+	return p.NvidiaPool.Acquire(ctx, r)
 }
 
 func (p poolAdapter) TotalKeys() int {
@@ -650,7 +649,7 @@ func createTestDeps(t *testing.T) *testDeps {
 		RetryHeaderDeadline: func(stream bool, body *jsonedit.Obj) time.Duration {
 			return 30 * time.Second
 		},
-		Exhausted: func(tried, maxAttempts int, modelID string, lastStatus int, lastBody []byte, lastHeaders http.Header) *proxy.Reply {
+		Exhausted: func(tried, maxAttempts int, modelID string) *proxy.Reply {
 			return &proxy.Reply{
 				Status: 429,
 				Header: http.Header{"Retry-After": []string{"30"}},
@@ -658,9 +657,9 @@ func createTestDeps(t *testing.T) *testDeps {
 			}
 		},
 		FastFail: func(modelID string, state interface {
-			RecentNegativeScopes(model string, ttlSec float64) (map[string]float64, error)
-			EffectiveStatusFor(model string) (*jsonedit.Obj, error)
-			RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string) error
+			RecentNegativeScopes(model string, ttlSec float64) map[string]float64
+			EffectiveStatusFor(model string) map[string]interface{}
+			RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string)
 		}, liveKeyCount int, ttl float64) (string, bool) {
 			return "", false
 		},

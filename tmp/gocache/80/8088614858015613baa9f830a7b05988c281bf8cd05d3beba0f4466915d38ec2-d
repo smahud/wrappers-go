@@ -1,0 +1,9 @@
+./clock.go
+./jsonsnapshot.go
+./jsonstore.go
+./paths.go
+./promtext.go
+./pyround.go
+./recorder.go
+./sqlquery.go
+./sqlstore.go

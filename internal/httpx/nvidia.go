@@ -58,8 +58,8 @@ func NvidiaStack(cfg NvidiaConfig) Stack {
 		Layer{LayerAuth, nvidiaAuth(cfg)},
 		Layer{LayerLatency, ReqMeta(ReqMetaConfig{Style: ReqIDNvidia, AppTitle: title, Log: cfg.Log, Now: cfg.Now, NewID: cfg.NewID})},
 		Layer{LayerSize, SizeLimiter(max)},
-		Layer{LayerGuard, JSONBodyGuard(GuardOptions{Log: cfg.Log})},
 		Layer{LayerCORS, CORS(cc)},
+		Layer{LayerGuard, JSONBodyGuard(GuardOptions{Log: cfg.Log})},
 	)
 	return s
 }
