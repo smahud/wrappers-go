@@ -1,0 +1,21 @@
+[Unit]
+Description=wrapper-nvidia-python: NVIDIA NIM FastAPI proxy (port 9101)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wrappers-go/nvidia-python
+Environment=PYTHONPATH=/opt/wrappers-go/nvidia-python
+EnvironmentFile=-/opt/wrappers-go/nvidia-python/.env
+Environment=LOG_FILE=/opt/wrappers-go/nvidia-python/nvidia_py.log
+ExecStartPre=/bin/bash -c 'mkdir -p /opt/wrappers-go/runtime && git -C /opt/wrappers-go rev-parse HEAD > /opt/wrappers-go/runtime/nvidia-python.commit 2>/dev/null || true'
+ExecStart=/opt/wrappers-go/bin/nvidia-python
+Restart=always
+RestartSec=3
+TimeoutStopSec=120
+StandardOutput=append:/opt/wrappers-go/nvidia-python/nvidia_py.log
+StandardError=append:/opt/wrappers-go/nvidia-python/nvidia_py.log
+
+[Install]
+WantedBy=default.target

@@ -33,19 +33,30 @@ type NvidiaPool struct {
 	ticketSeq    int
 	waiting      map[int]string // ticket -> model
 	initErrors   []string
+
+	// Model cache and metadata (for /health endpoint)
+	modelCache      []string
+	modelMetadata   map[string]map[string]interface{}
+	onModelsRefresh func()
+
+	// Metrics callbacks for Prometheus (set by ops.Mount when SQL metrics enabled)
+	metricsAvgLatency24h func() int
+	metricsExhaust24h    func() int
 }
 
 // NewNvidia builds an NVIDIA pool. initErrors are the boot scan notes (_init_errors).
 func NewNvidia(cfg Config, set NvidiaSettings, keys []KeyDef, initErrors []string) *NvidiaPool {
 	p := &NvidiaPool{
-		set:          set,
-		pacing:       true,
-		modelTS:      map[string][]time.Time{},
-		modelTSByKey: map[string][]time.Time{},
-		modelLimit:   map[string]int{},
-		keyModelLim:  map[string]int{},
-		waiting:      map[int]string{},
-		initErrors:   append([]string(nil), initErrors...),
+		set:           set,
+		pacing:        true,
+		modelTS:       map[string][]time.Time{},
+		modelTSByKey:  map[string][]time.Time{},
+		modelLimit:    map[string]int{},
+		keyModelLim:   map[string]int{},
+		waiting:       map[int]string{},
+		initErrors:    append([]string(nil), initErrors...),
+		modelCache:    []string{},
+		modelMetadata: map[string]map[string]interface{}{},
 	}
 	p.core.cfg = cfg
 	p.core.variant = variantNvidia

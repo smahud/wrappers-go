@@ -3,10 +3,10 @@
 # ============================================================
 # Build stage
 # ============================================================
-FROM golang:1.23-alpine AS builder
+FROM golang:1.19.8-alpine AS builder
 
 # Install build dependencies
-RUN apk add --no-cache git make gcc musl-dev
+RUN apk add --no-cache git make gcc musl-dev sqlite-dev
 
 # Set working directory
 WORKDIR /build
@@ -18,23 +18,47 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build binaries with optimizations
+# Build all binaries with optimizations
 RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    -o /build/bin/wrappers-go ./cmd/wrappers
+    -o /build/bin/nvidia-python ./cmd/nvidia-python
 
 RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    -o /build/bin/wrappers-dashboard ./cmd/dashboard
+    -o /build/bin/nous ./cmd/nous
 
 RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    -o /build/bin/wrappers-model-registry ./cmd/model-registry
+    -o /build/bin/openrouter ./cmd/openrouter
+
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -o /build/bin/dashboard ./cmd/dashboard
+
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -o /build/bin/model-registry ./cmd/model-registry
+
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -o /build/bin/wrapper-scope ./cmd/wrapper-scope
+
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -o /build/bin/alert-history ./cmd/alert-history
+
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -o /build/bin/loki-push ./cmd/loki-push
+
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-s -w -X main.version=1.0.0 -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    -o /build/bin/check-service-ready ./cmd/check-service-ready
 
 # ============================================================
 # Runtime stage
 # ============================================================
-FROM alpine:3.20 AS runtime
+FROM alpine:3.18 AS runtime
 
 # Install runtime dependencies
 RUN apk add --no-cache \
@@ -42,6 +66,7 @@ RUN apk add --no-cache \
     tzdata \
     sqlite-libs \
     curl \
+    git \
     && rm -rf /var/cache/apk/*
 
 # Create non-root user
@@ -52,15 +77,22 @@ RUN addgroup -g 1000 -S wrappers && \
 WORKDIR /opt/wrappers-go
 
 # Copy binaries from builder
-COPY --from=builder /build/bin/wrappers-go /opt/wrappers-go/bin/
-COPY --from=builder /build/bin/wrappers-dashboard /opt/wrappers-go/bin/
-COPY --from=builder /build/bin/wrappers-model-registry /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/nvidia-python /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/nous /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/openrouter /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/dashboard /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/model-registry /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/wrapper-scope /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/alert-history /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/loki-push /opt/wrappers-go/bin/
+COPY --from=builder /build/bin/check-service-ready /opt/wrappers-go/bin/
 
 # Copy configuration template
 COPY --from=builder /build/.env.example /opt/wrappers-go/config/.env.example
+COPY --from=builder /build/wrappers.json /opt/wrappers-go/wrappers.json
 
 # Create directories
-RUN mkdir -p /opt/wrappers-go/data /opt/wrappers-go/logs /opt/wrappers-go/config && \
+RUN mkdir -p /opt/wrappers-go/data /opt/wrappers-go/logs /opt/wrappers-go/config /opt/wrappers-go/runtime && \
     chown -R wrappers:wrappers /opt/wrappers-go
 
 # Switch to non-root user
@@ -70,15 +102,15 @@ USER wrappers
 ENV WRAPPER_ENV_FILE=/opt/wrappers-go/config/.env \
     DATA_DIR=/opt/wrappers-go/data \
     LOG_LEVEL=INFO \
-    HOST=0.0.0.0 \
-    PORT=9900
+    HOST=0.0.0.0
 
-# Expose ports
-EXPOSE 9900 9106 9200
+# Expose ports for all services
+EXPOSE 9101 9102 9103 9106 9200
 
-# Health check
+# Health check for the dashboard (primary external interface)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:9900/health || exit 1
+    CMD curl -f http://localhost:9106/health || exit 1
 
-# Default command runs the main gateway
-ENTRYPOINT ["/opt/wrappers-go/bin/wrappers-go", "--config", "/opt/wrappers-go/config/.env"]
+# Default command runs the dashboard (main entry point for container)
+# Individual services should be run via systemd or process manager
+ENTRYPOINT ["/opt/wrappers-go/bin/dashboard"]

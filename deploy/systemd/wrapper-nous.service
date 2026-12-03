@@ -1,0 +1,21 @@
+[Unit]
+Description=wrapper-nous: Anthropic+Responses+Chat proxy for Nous (port 9102)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wrappers-go/nous
+Environment=PYTHONPATH=/opt/wrappers-go/nous
+EnvironmentFile=-/opt/wrappers-go/nous/.env
+Environment=LOG_FILE=/opt/wrappers-go/nous/wrapper_nous.log
+ExecStartPre=/bin/bash -c 'mkdir -p /opt/wrappers-go/runtime && git -C /opt/wrappers-go rev-parse HEAD > /opt/wrappers-go/runtime/nous.commit 2>/dev/null || true'
+ExecStart=/opt/wrappers-go/bin/nous
+Restart=always
+RestartSec=3
+TimeoutStopSec=120
+StandardOutput=append:/opt/wrappers-go/nous/wrapper_nous.log
+StandardError=append:/opt/wrappers-go/nous/wrapper_nous.log
+
+[Install]
+WantedBy=default.target

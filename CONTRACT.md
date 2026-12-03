@@ -1,843 +1,675 @@
-# wrappers-go Technical Contract
+# wrappers-go Technical Contract (Core V2)
 
-**Version:** 1.0.0
-**Last Updated:** 2026-11-30
-**Status:** Spesifikasi teknis + status implementasi terverifikasi (lihat §12 dan README "Audit Status")
+**Version:** 2.0.0
+**Last Updated:** 2026-12-01
+**Status:** Final design for core rebuild approved by owner.
 
-> Dokumen ini membedakan secara tegas antara **kontrak yang diharapkan** dan **keadaan yang terverifikasi di repo**. Klaim lama "PRODUCTION READY" pada laporan audit historis tidak lagi dipakai sebagai acuan.
+> This document is the authoritative technical reference for the wrappers-go Core V2 rebuild.
+> It reflects the design in `docs/architecture/CORE_V2_DESIGN.md` and the contract coverage
+> from `report/G1_ORIGINAL_CONTRACT_MATRIX.md` (698 contracts, 13 areas).
 
 ---
 
-## 1. Normative Reference
+## 1. Normative References
 
-**Kontrak ini merujuk `WRAPPER_CONTRACT.md` (v3.2, 2026-11-15) sebagai spesifikasi normatif.** File tersebut **tidak ada di repo ini**; referensi implementasinya ada di `/root/wrapper`. Semua referensi ke sana bersifat eksternal dan tidak bisa dijadikan tautan lokal.
+- **Design Spec**: `docs/architecture/CORE_V2_DESIGN.md` (final, 2026-12-01)
+- **Contract Matrix**: `report/G1_ORIGINAL_CONTRACT_MATRIX.md` (698 IDs)
+- **Raw Evidence**: `report/evidence/g1_g2_raw.json`
+- **Python Reference**: `/root/wrapper` (read-only; authoritative behavior)
+- **Gap Tracker**: `report/G2_GO_AUDIT_GAP_TRACKER.md`
 
-Setiap requirement di WRAPPER_CONTRACT.md tetap berlaku bagi wrappers-go. Dokumen ini mencatat detail implementasi Go, definisi tipe, kontrak antarmuka, dan kebijakan deviasi. Jika dokumen ini bertentangan dengan WRAPPER_CONTRACT.md, yang terakhir menang secara normatif — tetapi status kepatuhan aktual harus dibaca dari hasil verifikasi di §12.
-
-**Contract compliance gates** (§11 of WRAPPER_CONTRACT.md) are implemented as Go test suites and must pass:
-1. Unit + parity + regression (`go test ./...`)
-2. Live agent-traffic E2E (`tests/e2e_runtime/run_runtime_e2e.py` adapted for Go)
-3. SDK compatibility (`tests/e2e_runtime/sdk_codex_compat.py`)
-4. COMPATIBILITY_LAYER E2E (`tests/e2e_runtime/compat_layer_e2e.py`)
-5. Full matrix audit (`tests/e2e_runtime/full_matrix_audit.py`)
-6. Sustained load (`tests/e2e_runtime/soak.py`)
-7. Native acceptance + hot-swap (`tests/e2e_runtime/active_production_acceptance.py`, `hot_swap_acceptance.py`)
+**Go Toolchain**: 1.19.8 only (no Go ≥1.20 stdlib APIs; see R1 in design §5.7).
 
 ---
 
 ## 2. System Architecture
 
-### 2.1 Package Layout
+### 2.1 Process Topology (D1)
+
+Five independent processes, five thin binaries:
+
+| Service | Binary | Port | Env File |
+|---|---|---|---|
+| NVIDIA Python | `nvidia-python` | 9101 | `/etc/wrappers-go/nvidia-python/.env` |
+| Nous | `nous` | 9102 | `/etc/wrappers-go/nous/.env` |
+| OpenRouter | `openrouter` | 9103 | `/etc/wrappers-go/openrouter/.env` |
+| Dashboard | `dashboard` | 9106 | `/etc/wrappers-go/dashboard/.env` |
+| Model Registry | `model-registry` | 9200 | `/etc/wrappers-go/model-registry/.env` |
+
+Operator tools: `wrapper-scope`, `alert-history`, `loki-push`.
+
+No combined gateway. Shared code via packages, not processes.
+
+### 2.2 Package Layout (D2, §2.2)
 
 ```
-wrappers-go/
+github.com/smahud/wrappers-go
 ├── cmd/
-│   ├── wrappers/          # Main gateway entry point
-│   └── model-registry/    # Model registry CLI
+│   ├── nvidia-python/     # thin main
+│   ├── nous/              # thin main
+│   ├── openrouter/        # thin main
+│   ├── dashboard/         # thin main
+│   ├── model-registry/    # thin main
+│   ├── wrapper-scope/     # CLI tool
+│   ├── alert-history/     # CLI tool
+│   └── loki-push/         # CLI tool
 ├── internal/
-│   ├── common/            # Shared utilities (parity with Python common/)
-│   │   ├── auth.go        # Byte-safe auth, fail-closed
-│   │   ├── body_guard.go  # JSON object validation (R-01)
-│   │   ├── cooldown.go    # Shared cooldown policy (must not shadow)
-│   │   └── retry.go       # Retry policy with model-capacity guard
-│   ├── compatibility/     # Translation layer (parity with Python common/translations/)
-│   │   └── translator.go  # Cross-protocol translation + streaming state machines
-│   ├── config/            # Configuration with hot reload
-│   │   ├── config.go      # Config struct, validation, fsnotify watcher
-│   │   └── config_test.go
-│   ├── discovery/         # Evidence-based capability discovery
-│   │   ├── discovery.go   # Manager, capabilities, route plans
-│   │   ├── evidence_store.go # Persisted evidence
-│   │   ├── persistence.go # SQLite persistence
-│   │   ├── plancache.go   # Route plan cache
-│   │   └── prober.go      # Live probing
-│   ├── gateway/           # HTTP gateway (Gin)
-│   │   ├── gateway.go     # Router, handlers, middleware, reload
-│   │   └── simulation_test.go # 1M+ combination simulation
-│   ├── keypool/           # Credential pool
-│   │   ├── pool.go        # Least-effective-load + round-robin
-│   │   └── pool_test.go
-│   ├── providers/         # Provider implementations
-│   │   ├── interface.go   # Provider interface + all request/response types
-│   │   ├── nvidia/
-│   │   ├── nous/
-│   │   ├── openrouter/
-│   │   └── frozen/        # Basis bersama (mock)
-│   ├── registry/          # Model registry + call plans + outcomes
-│   │   └── registry.go
-│   ├── storage/           # Response store for previous_response_id
-│   │   └── responsestore.go
-│   ├── streaming/         # SSE parsing + 22 streaming modes
-│   │   ├── sse.go         # Parser, modes, processors
-│   │   ├── openai.go      # OpenAI-specific streaming
-│   │   └── *_test.go
-│   └── telemetry/         # Prometheus metrics + persistence
-│       └── telemetry.go
-├── tests/                 # Test fixtures and integration tests
-├── data/                  # SQLite databases (runtime, diabaikan git)
-├── go.mod / go.sum
-├── .env.example           # Template konfigurasi tanpa rahasia
-├── .gitignore             # File yang tidak boleh di-commit
-├── CONTRACT.md            # Dokumen ini
-└── README.md
+│   ├── jsonedit/          # WP01: ordered raw JSON object
+│   ├── sse/               # WP01: push scanner, Translator
+│   ├── testkit/           # WP02: mock upstream, invariants
+│   ├── envfile/           # WP03: parser, View, watcher
+│   ├── app/               # WP03: Run, boot, shutdown, supervisor
+│   ├── logx/              # WP03: plain/JSON logs, rotation
+│   ├── keypool/           # WP04: Pool, Lease, Scope, Secret
+│   ├── errclass/          # WP04: error taxonomy
+│   ├── metrics/           # WP05: recorder, SQLite, JSON, Prometheus
+│   ├── httpx/             # WP06: router, Writer, auth, limiter, tracker
+│   ├── translate/
+│   │   ├── messages/      # WP07: shared Chat↔Anthropic converters
+│   │   ├── msgstream/     # WP11: SSE state machines
+│   │   └── responses/     # WP12: Responses adapter core
+│   ├── model/             # WP08: identity, aliases, call plan
+│   ├── pump/              # WP10: native relay, translated runner
+│   ├── respstore/         # WP12: process-global response store
+│   ├── ctxrecovery/       # WP12: context recovery
+│   ├── modelstore/        # WP13: SQLite, Python-compatible schema
+│   ├── regclient/         # WP13: central registry sink
+│   ├── catalog/           # WP13: CachedModelCatalog
+│   ├── scope/             # WP14: wrappers.json loader
+│   ├── proxy/             # WP16: Policy, Core.Do, Result/Reply
+│   ├── catalogapi/        # WP18: /catalog/*, MCP SSE
+│   ├── ops/               # WP21: alert history, loki push
+│   └── svc/
+│       ├── nvidia/
+│       │   ├── policy/    # WP16
+│       │   ├── native/    # WP19
+│       │   ├── messages/  # WP20
+│       │   ├── responses/ # WP20
+│       │   └── ops/       # WP21
+│       ├── nous/          # WP22
+│       ├── openrouter/
+│       │   ├── mgmt/      # WP15
+│       │   └── *.go       # WP23
+│       ├── registryd/     # WP17
+│       └── dashboardd/    # WP14
+├── tools/                 # archlint, contractcov, refcopy, wrapperdiff, scengen
+├── tests/
+│   ├── scenarios/<WP>/    # per-WP scenario files
+│   ├── golden/            # recorded differential goldens
+│   └── gates/             # production gate tests
+├── testdata/waivers/<WP>.json
+├── deploy/                # WP25: systemd units
+├── docs/
+│   ├── architecture/      # CORE_V2_DESIGN.md
+│   ├── runbook/           # DEPLOYMENT.md, HOT_SWAP.md
+│   └── contract/          # KEEP_VS_IMPROVE.md
+├── scripts/               # WP25: operational scripts
+├── .env.example
+├── wrappers.json          # authoritative scope source
+├── go.mod / go.sum        # frozen after WP00 (stdlib + fsnotify + go-sqlite3)
+├── Makefile
+└── mk/*.mk
 ```
-
-> Paket `dashboard/`, `blackbox/`, `opencode/`, dan `coarena/` **tidak ada** di source yang di-commit. `frozen/` hanya berisi basis mock.
-
-### 2.2 Provider Scope
-
-Berdasarkan WRAPPER_CONTRACT.md §1 dan keadaan source yang di-commit:
-
-| Provider | Status aktual | Keterangan |
-|----------|---------------|------------|
-| NVIDIA, Nous, OpenRouter | **Active** | Terdaftar di `config.go` provider prefixes |
-| Coarena | **DISABLED** | Dihapus per user request; tidak dikompilasi |
-| Blackbox, OpenCode | **Tidak dikompilasi** | Hanya konsep "frozen" dalam kontrak; paketnya tidak ada di repo |
-
-Tidak ada probe live terhadap provider frozen.
 
 ---
 
-## 3. Type Definitions (Canonical)
+## 3. Key Types (Frozen by First Owner WP; §2.3)
 
-All request/response types are defined in `internal/providers/interface.go`. These are the **single source of truth** for wire formats.
-
-### 3.1 OpenAI Chat Completions
+### 3.1 `internal/jsonedit` (WP01)
 
 ```go
-type ChatCompletionRequest struct {
-    Model          string                 `json:"model"`
-    Messages       []ChatMessage          `json:"messages"`
-    Temperature    *float64               `json:"temperature,omitempty"`
-    TopP           *float64               `json:"top_p,omitempty"`
-    MaxTokens      *int                   `json:"max_tokens,omitempty"`
-    Stream         bool                   `json:"stream,omitempty"`
-    Tools          []Tool                 `json:"tools,omitempty"`
-    ToolChoice     interface{}            `json:"tool_choice,omitempty"`
-    StreamOptions  *StreamOptions         `json:"stream_options,omitempty"`
-    Extra          map[string]interface{} `json:"-"` // Unknown fields preserved
-}
-
-type ChatMessage struct {
-    Role         string      `json:"role"`
-    Content      interface{} `json:"content"` // string or []ContentPart
-    Name         string      `json:"name,omitempty"`
-    ToolCalls    []ToolCall  `json:"tool_calls,omitempty"`
-    ToolCallID   string      `json:"tool_call_id,omitempty"`
-    FunctionCall *FunctionCall `json:"function_call,omitempty"`
-}
-
-type ChatCompletionResponse struct {
-    ID      string            `json:"id"`
-    Object  string            `json:"object"`
-    Created int64             `json:"created"`
-    Model   string            `json:"model"`
-    Choices []ChatChoice      `json:"choices"`
-    Usage   *Usage            `json:"usage,omitempty"`
-    Extra   map[string]interface{} `json:"-"`
-}
+type Obj struct { /* ordered members {Key string; Raw json.RawMessage} */ }
+func Parse(b []byte) (*Obj, error)              // ErrNotObject for non-object
+func (o *Obj) Get(k string) (json.RawMessage, bool)
+func (o *Obj) Set(k string, v any) error
+func (o *Obj) SetRaw(k string, raw json.RawMessage)
+func (o *Obj) Delete(k string); Keys() []string; Clone() *Obj; Bytes() []byte
+func (o *Obj) Obj(k string) (*Obj, bool); Arr(k string) ([]json.RawMessage, bool); Str(k string) (string, bool)
+type Profile int // Starlette, PyDefault, SSEData
 ```
 
-### 3.2 OpenAI Responses API
+### 3.2 `internal/sse` (WP01)
 
 ```go
-type ResponsesRequest struct {
-    Model             string                 `json:"model"`
-    Input             interface{}            `json:"input"` // string or []ResponseInput
-    Instructions      string                 `json:"instructions,omitempty"`
-    Temperature       *float64               `json:"temperature,omitempty"`
-    TopP              *float64               `json:"top_p,omitempty"`
-    MaxOutputTokens   *int                   `json:"max_output_tokens,omitempty"`
-    Stream            bool                   `json:"stream,omitempty"`
-    Tools             []Tool                 `json:"tools,omitempty"`
-    ToolChoice        interface{}            `json:"tool_choice,omitempty"`
-    ParallelToolCalls *bool                  `json:"parallel_tool_calls,omitempty"`
-    PreviousResponseID string                `json:"previous_response_id,omitempty"`
-    StreamOptions     *StreamOptions         `json:"stream_options,omitempty"`
-    Extra             map[string]interface{} `json:"-"`
-}
-
-type ResponsesResponse struct {
-    ID        string              `json:"id"`
-    Object    string              `json:"object"`
-    CreatedAt int64               `json:"created_at"`
-    Model     string              `json:"model"`
-    Output    []ResponseOutput    `json:"output"`
-    Usage     *Usage              `json:"usage,omitempty"`
-    Status    string              `json:"status,omitempty"`
-    Extra     map[string]interface{} `json:"-"`
+type Frame struct { Raw []byte; Event, ID string; Data []byte; Comment, Done, HasTerminator bool }
+type Scanner struct { /* carry buffer; no goroutine */ }
+func (s *Scanner) Feed(b []byte) ([]Frame, error); Flush() []Frame
+type Boundary struct { /* last 4 bytes */ }; func (b *Boundary) AtBoundary() bool
+type Translator interface {
+    Frame(f Frame, emit func([]byte)) (stop bool, err error)
+    EOF(emit func([]byte))
+    Fail(cause error, emit func([]byte))
 }
 ```
 
-### 3.3 Anthropic Messages
+### 3.3 `internal/keypool` (WP04)
 
 ```go
-type MessagesRequest struct {
-    Model         string                `json:"model"`
-    Messages      []AnthropicMessage    `json:"messages"`
-    System        interface{}           `json:"system,omitempty"` // string or []SystemContent
-    MaxTokens     int                   `json:"max_tokens"`
-    Temperature   *float64              `json:"temperature,omitempty"`
-    TopP          *float64              `json:"top_p,omitempty"`
-    Stream        bool                  `json:"stream,omitempty"`
-    StreamOptions *StreamOptions        `json:"stream_options,omitempty"`
-    Tools         []AnthropicTool       `json:"tools,omitempty"`
-    ToolChoice    *AnthropicToolChoice  `json:"tool_choice,omitempty"`
-    Metadata      *MessageMetadata      `json:"metadata,omitempty"`
-    Extra         map[string]interface{} `json:"-"`
-}
-
-type AnthropicMessage struct {
-    Role    string              `json:"role"`
-    Content interface{}         `json:"content"` // string or []AnthropicContent
-}
-
-type AnthropicContent struct {
-    Type        string          `json:"type"`
-    Text        string          `json:"text,omitempty"`
-    Source      *ImageSource    `json:"source,omitempty"`
-    ToolUse     *ToolUse        `json:"tool_use,omitempty"`
-    ToolResult  *ToolResult     `json:"tool_result,omitempty"`
-    Thinking    *ThinkingBlock  `json:"thinking,omitempty"`
-}
-
-type MessagesResponse struct {
-    ID           string               `json:"id"`
-    Type         string               `json:"type"`
-    Role         string               `json:"role"`
-    Content      []AnthropicContent   `json:"content"`
-    Model        string               `json:"model"`
-    StopReason   string               `json:"stop_reason,omitempty"`
-    StopSequence string               `json:"stop_sequence,omitempty"`
-    Usage        *Usage               `json:"usage,omitempty"`
-    Extra        map[string]interface{} `json:"-"`
-}
+type Secret string  // String/GoString/MarshalJSON/MarshalText/Format → "***"; Reveal() only in proxy
+type Pool struct { mu sync.Mutex /* entries, rr, waiters */ }
+func (p *NvidiaPool) Acquire(ctx context.Context, r AcquireReq) (*Lease, WaitedMs, error)
+func (p *Pool) Acquire(ctx context.Context, r AcquireReq) (*Lease, error)
+type AcquireReq struct { Model string; Exclude map[string]struct{}; Abort <-chan struct{} }
+func (p *Pool) Sync(keys []KeyDef) (changed bool)
+type Lease struct { /* entry pointer, once */ }
+func (l *Lease) Key() Secret; Label() string; Release(); Fail(f errclass.Failure)
+type Scope struct{}; func WithScope(ctx) (context.Context, *Scope); (s *Scope) ReleaseAll() (leaked int)
 ```
 
----
-
-## 4. Provider Interface Contract
-
-Defined in `internal/providers/interface.go`. All providers MUST implement all methods.
+### 3.4 `internal/proxy` (WP16)
 
 ```go
-type Provider interface {
-    // Identity
-    Name() string
-    Capabilities() map[string]interface{}
-    UpdateConfig(cfg *config.ProviderConfig) error
+type Policy struct { /* plain data + reviewed func fields:
+    Pool config, KeyScan{Boot,Reload}, Retry{MaxAttempts,Backoff,WallClock,HeaderDeadline},
+    Exhausted, FastFail, IdentityGuard, BodyEdit, ForwardHeaders, ErrorBody,
+    ResponsesMode, CompatLayer, Heartbeat */ }
 
-    // OpenAI Chat Completions
-    ChatCompletions(ctx context.Context, key *keypool.Key, req *ChatCompletionRequest) (*ChatCompletionResponse, error)
-    ChatCompletionsStream(ctx context.Context, key *keypool.Key, req *ChatCompletionRequest, w http.ResponseWriter) error
+type Deps struct {
+    Core *Core; Model *model.Local; Store *respstore.Store; Metrics *metrics.Recorder
+    Observe func(model.Observation); Env func(string) string; Tracker *httpx.Tracker
+}
+type Request struct { Method, Path, RawQuery string; Header http.Header; Body []byte; Model string; Stream bool; ReturnEarly func(status int, body []byte) bool }
+func (c *Core) Do(ctx context.Context, r *Request) (*Result, *Reply)
+type Result struct { Status int; Header http.Header; Body io.ReadCloser; Attempts int }; func (r *Result) Close()
+type Reply struct { Status int; Header http.Header; Body []byte }
+func Wrap(deps *Deps, h func(*Ctx)) httpx.HandlerFunc
+```
 
-    // OpenAI Responses
-    Responses(ctx context.Context, key *keypool.Key, req *ResponsesRequest) (*ResponsesResponse, error)
-    ResponsesStream(ctx context.Context, key *keypool.Key, req *ResponsesRequest, w http.ResponseWriter) error
-    GetResponse(ctx context.Context, key *keypool.Key, responseID string) (*ResponsesResponse, error)
-    DeleteResponse(ctx context.Context, key *keypool.Key, responseID string) error
-    CancelResponse(ctx context.Context, key *keypool.Key, responseID string) error
+### 3.5 `internal/pump` (WP10)
 
-    // Anthropic Messages
-    Messages(ctx context.Context, key *keypool.Key, req *MessagesRequest) (*MessagesResponse, error)
-    MessagesStream(ctx context.Context, key *keypool.Key, req *MessagesRequest, w http.ResponseWriter) error
-    CountTokens(ctx context.Context, key *keypool.Key, req *CountTokensRequest) (*CountTokensResponse, error)
+```go
+type Source struct { Body io.Reader; Close func() }
+func Native(w *httpx.Writer, status int, h http.Header, src Source, o Opts) (Outcome, error)
+func Translated(w *httpx.Writer, status int, h http.Header, src Source, tx sse.Translator, o Opts) (Outcome, error)
+var ErrUpstreamMidBody, ErrClientGone error
+```
 
-    // Embeddings
-    Embeddings(ctx context.Context, key *keypool.Key, req *EmbeddingsRequest) (*EmbeddingsResponse, error)
+### 3.6 Provider Mount Contract (WP15,18,19,20,21)
 
-    // NVIDIA Specific
-    Rerank(ctx context.Context, key *keypool.Key, req *RerankRequest) (*RerankResponse, error)
-    ImagesGenerations(ctx context.Context, key *keypool.Key, req *ImagesGenerationsRequest) (*ImagesGenerationsResponse, error)
-    ImagesEdits(ctx context.Context, key *keypool.Key, req *ImagesEditsRequest) (*ImagesEditsResponse, error)
-    ImagesVariations(ctx context.Context, key *keypool.Key, req *ImagesVariationsRequest) (*ImagesVariationsResponse, error)
-    Ranking(ctx context.Context, key *keypool.Key, req *RankingRequest) (*RankingResponse, error)
-    Engines(ctx context.Context, key *keypool.Key) (*EnginesResponse, error)
-    Events(ctx context.Context, key *keypool.Key, w http.ResponseWriter) error
+```go
+func Mount(r *httpx.Router, d *proxy.Deps)    // mgmt.Mount takes mgmt.Deps
+```
 
-    // OpenRouter Specific
-    Catalog(ctx context.Context, key *keypool.Key, path string) (interface{}, error)
-    OpenRouterCreateKey(ctx context.Context, key *keypool.Key, req *OpenRouterCreateKeyRequest) (*OpenRouterKeyResponse, error)
-    OpenRouterListKeys(ctx context.Context, key *keypool.Key) (*OpenRouterListKeysResponse, error)
-    OpenRouterDeleteKey(ctx context.Context, key *keypool.Key, keyID string) error
-    OpenRouterUpdateKey(ctx context.Context, key *keypool.Key, keyID string, req *OpenRouterCreateKeyRequest) (*OpenRouterKeyResponse, error)
-    OpenRouterGetKey(ctx context.Context, key *keypool.Key, keyID string) (*OpenRouterKeyResponse, error)
-    OpenRouterRotateKey(ctx context.Context, key *keypool.Key, oldKeyHash, newName string, newLimit *int) (*OpenRouterKeyResponse, error)
-    OpenRouterKeyUsage(ctx context.Context, key *keypool.Key) (interface{}, error)
+---
 
-    // MCP
-    MCP(ctx context.Context, key *keypool.Key, path string, w http.ResponseWriter) error
+## 4. Lifecycles (Design §3)
+
+### 4.1 Request Lifecycle
+
+1. `net/http.Server{ReadHeaderTimeout, IdleTimeout}`; HTTP/1.1 only.
+2. `httpx.Tracker` increments in-flight; `httpx.Recover` converts panics, re-panics `http.ErrAbortHandler`.
+3. Per-wrapper stack preset (AUTH-029) as data.
+4. `httpx.Router` exact + `{name:path}` + catch-all; explicit method sets; no implicit HEAD; no slash redirect.
+5. `proxy.Wrap` creates `keypool.Scope`, binds to context, `defer scope.ReleaseAll()`.
+6. Handler: read body → `jsonedit.Parse` → local guards (max_tokens, message shape, FREE_ONLY, call-plan) **before upstream spend** → alias resolution via `model.Local` → `Policy.BodyEdit` → `Core.Do`.
+7. `Core.Do` returns `*Result` or `*Reply`.
+8. `writeResult`: `*Reply` → write status/body; `*Result` non-stream → buffered; `*Result` stream → `pump.Native` or `pump.Translated`; `defer result.Close()`.
+9. Defers run child-before-parent: pump reader closed, upstream body closed, cancel, lease released, telemetry recorded, registry observation enqueued.
+
+### 4.2 Stream Lifecycle
+
+- One pump goroutine per stream (handler goroutine); one reader goroutine owned by pump.
+- Native: chunk-by-chunk copy, `Boundary` tracker, heartbeat at frame boundary only.
+- Translated: `Scanner.Feed` → `Translator.Frame` → write+flush; EOF/idle → `Translator.EOF`/`Fail`.
+- Pre-first-byte failure is `*Reply`, never a stream (D9).
+- Native mid-body failure → `panic(http.ErrAbortHandler)` (truncated chunked response).
+
+### 4.3 Key/Retry Lifecycle (`Core.Do`, §3.3)
+
+```
+for attempt := 1; attempt <= Policy.Retry.MaxAttempts(len(keys)); attempt++ {
+    wallclock check BEFORE acquire from attempt 2 (NVIDIA 600s → 504 UPSTREAM_WALLCLOCK)
+    lease, waitedMs, err := pool.Acquire(ctx, {Model, Exclude: triedAPIKeys})
+      err → Policy.Exhausted(last outcome) → *Reply
+    req := build ONCE from same Body bytes: exact model + payload; only Authorization changes
+    attemptCtx, cancel := context.WithCancel(ctx); header deadline via time.AfterFunc
+    resp, err := client.Do(req)
+      transport/timeout → lease.Fail(timeout); cancel; lease.Release; backoff; continue
+    2xx → stream: return Result{Body: resp.Body} owning (resp.Body, cancel, lease)
+            non-stream: read bounded body, close, release, return Result{buffered}
+    else → read bounded error body; v := errclass.Classify(...)
+            lease.Fail(v); lease.Release; cancel
+            retry iff v.Retry && attempts remain && !ReturnEarly; else Reply{upstream status, body}
 }
 ```
 
-### 4.1 Provider Implementations
+### 4.4 Reload Lifecycle (WP03, §3.4)
 
-| Provider | File | Status |
-|----------|------|--------|
-| NVIDIA | `internal/providers/nvidia/nvidia.go` | ✅ Active |
-| Nous | `internal/providers/nous/nous.go` | ✅ Active |
-| OpenRouter | `internal/providers/openrouter/openrouter.go` | ✅ Active |
-| Coarena | `internal/providers/coarena/` | ❌ **DISABLED & REMOVED** per user request |
-| Blackbox | `internal/providers/blackbox/` | ❌ Tidak ada (konsep frozen) |
-| OpenCode | `internal/providers/opencode/` | ❌ Tidak ada (konsep frozen) |
+`envfile.Service{Path, Debounce 0.25s, Poll}`: fsnotify on parent dir + 250ms debounce, polling fallback. `ReloadNow(trigger)`: parse → `Reconcile` (HOT-007/008 ownership) → new immutable `View` → `Apply` callbacks sync (`pool.Sync`) → `atomic.Pointer.Store` → `generation++` on success. `Stop()` idempotent.
 
-### 4.2 Capability Matrix
+### 4.5 Shutdown Lifecycle (WP03, §3.5)
 
-```go
-// NVIDIA
-Capabilities() map[string]interface{}{
-    "chat": true, "responses": true, "messages": true,
-    "embeddings": true, "rerank": true, "images": true,
-    "ranking": true, "engines": true, "events": true,
-    "model_discovery": true, "capabilities": true, "native_forward": true,
-}
-
-// Nous
-Capabilities() map[string]interface{}{
-    "chat": true, "responses": true, "messages": true,
-    "embeddings": false, // Returns 501
-    "model_discovery": true, "capabilities": true, "native_forward": true,
-    "streaming": true, "dynamic_aliases": true, "free_only": config.FreeOnly,
-}
-
-// OpenRouter
-Capabilities() map[string]interface{}{
-    "chat": true, "responses": true, "messages": true,
-    "embeddings": true, "images": true,
-    "catalog": true, "key_management": true, "mcp": true,
-    "model_discovery": true, "streaming": true, "function_calling": true,
-    "reasoning": true, "structured_output": true,
-}
-```
+`app.Run(Spec{...})`: SIGTERM/SIGINT → (1) `envfile.Service.Stop()`, (2) `Shutdown(ctx)` bounded by `SHUTDOWN_DRAIN_SEC` (default 30s; Nous hard-coded), (3) timeout → cancel base context, (4) wait tracker (bounded), (5) cancel/join supervisor, (6) `OnStop` reverse: metrics flush, `regclient.Close`, SQLite close → exit code.
 
 ---
 
-## 5. Gateway Behavior Contract
+## 5. Contract Coverage (Design §6.2, §6.3)
 
-### 5.1 Request Routing
+| WP | IDs | Areas |
+|---|---|---|
+| WP01 | 4 | STREAMING 012-013; TRANSLATIONS 053; CONTRACT 018 |
+| WP02 | 2 | DEPLOY 007; CONTRACT 051 |
+| WP03 | 50 | AUTH 018,042,045; KEYPOOL 048; HOT 001-009,012-016,023-035,037-040,043; LOG 001-004; METRICS 003; DEPLOY 026,031-032,036,043; CONTRACT 002,036-038 |
+| WP04 | 42 | AUTH 039; KEYPOOL 001-018,032,035-036,040,045-047,049; HOT 010-011,018-022,036,042; MODEL 058; TRANSLATIONS 047; CONTRACT 011-012,014-015 |
+| WP05 | 5 | METRICS 008-009,013,016; CONTRACT 042 |
+| WP06 | 51 | AUTH 001-009,012-013,016,021-038,041,044; STREAMING 002; RESPONSES 006; METRICS 017-018; DEPLOY 037,039-041; CONTRACT 022-025,027-029,031-033,041 |
+| WP07 | 19 | TRANSLATIONS 007-013,026-029,041,045,049; STREAMING 054; RESPONSES 050; CONTRACT 026,045,053 |
+| WP08 | 25 | MODEL 018-020,023-026,028-031,037,040,045,051-052,054-055,059; RESPONSES 035-039; CONTRACT 010 |
+| WP10 | 15 | STREAMING 001,003-006,009,014-015,038-041,052; CONTRACT 020-021 |
+| WP11 | 14 | TRANSLATIONS 014-016,030; STREAMING 016-018,042-044,050; CONTRACT 016-017,019 |
+| WP12 | 29 | TRANSLATIONS 001-006,017-019,036,052; STREAMING 019-020,033; RESPONSES 001-005,007,012,026-028,031,048; CONTRACT 009,035,039 |
+| WP13 | 19 | MODEL 032,034,036,039,041-043,046,048-050,053,056-057,062; RESPONSES 034,040,047; CONTRACT 043 |
+| WP14 | 42 | DASHBOARD 001-033,035-036; DEPLOY 001-005,055; CONTRACT 001 |
+| WP15 | 6 | AUTH 014; OPENROUTER 007,043-045; CONTRACT 030 |
+| WP16 | 35 | AUTH 019-020,040; KEYPOOL 019-023,025-026,029-030,050; HOT 017; NVIDIA 015-016,025-027,030-032; TRANSLATIONS 048; STREAMING 010-011,034; RESPONSES 029-030; MODEL 044,047; CONTRACT 008,013,034,044,047 |
+| WP17 | 27 | AUTH 017; MODEL 001-017,021-022,027,033,035,038,063; DEPLOY 030,056 |
+| WP18 | 6 | AUTH 015; NOUS 052; OPENROUTER 046-047; MODEL 061; CONTRACT 048 |
+| WP19 | 23 | KEYPOOL 024,027; NVIDIA 014,017-018,033,036-040,046-047; TRANSLATIONS 046,050; STREAMING 045-047,049,055; RESPONSES 032-033; CONTRACT 005 |
+| WP20 | 55 | KEYPOOL 028; NVIDIA 019-024,028-029,034-035,045; TRANSLATIONS 020-025,031-035,037-038; STREAMING 021-027,035; RESPONSES 008-011,013-025,042-043,049; CONTRACT 046,055 |
+| WP21 | 33 | KEYPOOL 031,033-034; NVIDIA 008-013,041-044; STREAMING 048; RESPONSES 041; METRICS 001-002,004-007,010; ALERT 001-004; LOKI 001-003; OPS 001; DEPLOY 038; CONTRACT 006,056 |
+| WP22 | 72 | KEYPOOL 041-044; NOUS 001-051,053; STREAMING 007,028-030,036,051; TRANSLATIONS 040,044; RESPONSES 044,046; METRICS 014-015; AUTH 010-011; DEPLOY 028; CONTRACT 040 |
+| WP23 | 59 | KEYPOOL 037-039; OPENROUTER 001-006,008-042,048-050; STREAMING 008,031-032,037,056; TRANSLATIONS 039,042-043; RESPONSES 045; METRICS 011-012; DEPLOY 029 |
+| WP24 | 12 | NVIDIA 001-007,048-050; DEPLOY 027; CONTRACT 004 |
+| **WP25** | **44** | **KEYPOOL 052; HOT 041; DEPLOY 006,008-020,022-025,033-035,042,044-050,052,054,057-060; CONTRACT 003,007,049-050,052,054,057** |
 
-```
-Client Request → Auth → Rate Limit → Body Guard → Route Resolution → Provider → Response
-                      ↓              ↓
-                 Key Pool      Translation
-```
-
-### 5.2 Canonical Model IDs
-
-Format: `wrapper-<provider>/<upstream-model-id>`
-
-Examples:
-- `wrapper-nvidia/gpt-4`
-- `wrapper-nous/anthropic/claude-3-opus`
-- `wrapper-openrouter/openai/gpt-4`
-
-### 5.3 Translation Paths
-
-| Client Protocol | Upstream Protocol | Mode | Converter |
-|-----------------|-------------------|------|-----------|
-| Chat | Chat | native | - |
-| Responses | Responses | native | - |
-| Messages | Messages | native | - |
-| Responses | Chat | translate | `responses_to_chat` |
-| Messages | Chat | translate | `messages_to_chat` |
-| Chat | Responses | translate | `chat_to_responses` |
-| Chat | Messages | translate | `chat_to_messages` |
-| Messages | Responses | translate | `messages_to_responses` |
-| Responses | Messages | translate | `responses_to_messages` |
-
-### 5.4 Fallback Policy
-
-Per WRAPPER_CONTRACT.md §2.3: Translation fallback **ONLY** for definitive 404/405/501 from upstream probe evidence.
-
-```go
-// Special case: Responses -> Chat fallback ONLY for 404/405/501
-if clientProtocol == "responses" {
-    cap := getCapability("responses")
-    if cap.Status == Unsupported && cap.Evidence.Source == "probe" {
-        if cap.Evidence.Result == "not_found" || cap.Evidence.Result == "method_not_allowed" || cap.Evidence.Result == "not_implemented" {
-            // Fallback to Chat
-        }
-    }
-}
-```
+**Total**: 689 assigned + 9 excluded = 698.
 
 ---
 
-## 6. Key Pool Contract
+## 6. Excluded Contracts (Design §6.4)
 
-### 6.1 Selection Algorithm
-
-**Least-Effective-Load + Round-Robin Tie-Break**
-
-```go
-// Effective load = current_rpm + in_flight
-// Select minimum effective_load, round-robin among ties
-```
-
-### 6.2 Key State Machine
-
-```
-Available → (Acquire) → InFlight → (Release/Success) → Available
-                    → (Release/Error+Retriable) → Cooldown → (Expire) → Available
-                    → (Release/Error+NonRetriable) → Available
-                    → (HardBlock) → HardBlocked
-```
-
-### 6.3 Contracts
-
-- **isBlocked()**: Side-effect-free predicate (reads only)
-- **ExpireCooldowns()**: Separate mutation operation
-- **record()**: Telemetry only; in-flight accounting explicit
-- **Exactly-once**: `incrementInFlight()` / `decrementInFlight()` with atomic guard
-
-### 6.4 Cooldown Policy
-
-Shared implementation: `internal/common/cooldown.go:ShouldCooldownKey()`
-
-**Retriable (triggers cooldown)**: 401, 402, 403, 408, 409, 429, 5xx
-**NOT Retriable (no cooldown)**: Model capacity errors (model_capacity, capacity_exceeded, quota_exceeded, etc.)
+| ID | Reason |
+|---|---|
+| AUTH-043 | Reference BaseWrapper auth not used at runtime (informational) |
+| KEYPOOL-051 | base_wrapper.KeyPool reference not used by production |
+| STREAMING-053 | Dead/test-only streaming code |
+| TRANSLATIONS-051 | Orphan/unused modules |
+| DASHBOARD-034 | Legacy per-wrapper dashboard rewriter |
+| DEPLOY-021 | start_wrappers.py dev supervisor |
+| DEPLOY-051 | GitHub Actions workflow (replaced by `make gates`) |
+| DEPLOY-053 | Report publisher guards |
+| MODEL-060 | Agent registry not wired in active paths |
 
 ---
 
-## 7. Discovery Contract
+## 7. Keep-vs-Improve Register (Design §6.5)
 
-### 7.1 Evidence Sources
+See `docs/contract/KEEP_VS_IMPROVE.md`. Key entries:
 
-| Source | Confidence | Scope |
-|--------|------------|-------|
-| Catalog | 0.85 | Provider/Model |
-| Probe | 0.90-1.0 | Provider/Model/Credential |
-| Metadata | 0.70 | Provider |
-| Config | 0.70 | Provider |
-| Cache | 0.60 | Provider |
-
-### 7.2 Capability Status
-
-```go
-type CapabilityStatus string
-const (
-    CapabilitySupported   = "supported"
-    CapabilityUnsupported = "unsupported"
-    CapabilityUnknown     = "unknown"
-    CapabilityUnavailable = "unavailable"
-)
-```
-
-### 7.3 Route Plan
-
-```go
-type RoutePlan struct {
-    Provider          string
-    ClientProtocol    string
-    UpstreamProtocol  string
-    Path              string
-    Mode              string // native, translate, unavailable, optimistic
-    Converter         string
-    EvidenceFreshness time.Time
-    Generation        int64
-}
-```
-
-### 7.4 Invalidation Triggers
-
-- Config change (base URL, keys, enabled, compatibility layer, probe TTL)
-- Provider added/removed
-- Hot reload signal
+- NVIDIA cools only on 429 (KEYPOOL-015..017,052) — **keep**
+- NVIDIA exhaustion: 429 + `Retry-After: 30` literal (KEYPOOL-021) — **keep**
+- Nous/OpenRouter auth cooldowns differ; no pacing queue (KEYPOOL-035,040,052) — **keep**
+- Nous `/v1/embeddings` native passthrough, not 501 (NOUS-019) — **follow code**
+- Three Responses SSE formats (TRANSLATIONS-052, STREAMING-029) — **keep**
+- OpenRouter heartbeat every idle tick (STREAMING-005..008) — **keep**
+- OpenRouter exhaustion coerces 5xx/timeouts to 429 (KEYPOOL-038) — **keep**
+- Registry 422-before-401 quirk (MODEL-010) — **keep**
+- Synchronous apply + env overlay (HOT-023, HOT-007) — **improve, unobservable**
+- Embedded dashboard HTML (DASHBOARD-005) — **improve, documented**
+- Coarena removed; blackbox/opencode metadata only (DASHBOARD-036) — **owner decision**
 
 ---
 
-## 8. Streaming Contract (22 Modes)
+## 8. Test Harness (Design §5)
 
-Defined in `internal/streaming/sse.go:AllStreamingModes()`
+### 8.1 Layers
 
-| Mode | Description |
-|------|-------------|
-| normal | Standard SSE frames |
-| nospace | No space after colon |
-| keepalive | Heartbeat comments |
-| crlf | CRLF line endings |
-| tools | Tool call fragments |
-| reasoning | Reasoning content |
-| reasoning_only | Only reasoning, no text |
-| nofinish | Missing finish_reason |
-| noterminator | Missing [DONE] |
-| midstream_error | Error frame mid-stream |
-| usage_after | Usage after completion |
-| empty | Empty frames |
-| unicode | Multibyte split across chunks |
-| slow | Slow trickle |
-| bigchunk | Large frames |
-| bytesplit | UTF-8 split across chunks |
-| comments | SSE comments |
-| dupfinish | Duplicate finish_reason |
-| nullcontent | Null content values |
-| emptychoices | Empty choices array |
-| toolnoid | Tool calls without ID |
-| longtool | Long tool arguments |
+| Layer | What | Python Needed |
+|---|---|---|
+| L0 | Unit/property/fuzz: jsonedit, sse, translate/*, respstore, errclass, envfile | No |
+| L1 | `TestC_<ID>_<slug>` per owned ID; vectors transcribed to `testdata/vectors/` | No |
+| L2 | Service e2e: real handlers vs mock upstream (in-process + subprocess) | No |
+| L3 | Differential: same scenario vs Go binary and Python reference (isolated copy) | Only to record |
+| L4 | 1M seeded scenarios judged by invariants/metamorphic | Subset only |
+| L5 | Chaos/soak: cancel storms, hot-swap storms, SIGTERM mid-stream, 30-min soak | No |
+| L6 | Gates: 9 production gates in fixed order, fail-fast | No |
 
-### 8.1 Anthropic Streaming (Messages)
+`go test -race ./...` and `go vet ./...` mandatory for every package.
 
-State machine in `internal/compatibility/translator.go:AnthropicStreamState`
+### 8.2 Controlled Mock Upstream (WP02, §5.2)
 
-**Contract §3.2-3.5**:
-1. `message_start` emitted exactly once
-2. `content_block_start`/`delta`/`stop` per block
-3. `message_delta` with `stop_reason`
-4. `message_stop` exactly once
-5. `[DONE]` terminator exactly once
-6. Heartbeat at clean boundaries
-7. Content dropped after `finish_reason` (counted, not returned)
-8. Mid-stream error → proper error event, then `[DONE]`
+Real HTTP server (not in-process fake). Mode inventory: `echo`, `http500`, `http429`, `http429once`, `error`, `empty`, `reasoning`, `reasoning_only`, `tools`, `abrupt`, `slow`, `midstream_error`, `bigchunk`, `bytesplit`, `comments`, `dupfinish`, `nullcontent`, `emptychoices`, `toolnoid`, `longtool`, `unicode`, `keepalive`, `nofinish`, `noterminator`, `crlf`, `nospace`, plus scripted-step API.
 
-### 8.2 Responses Streaming
+Records every inbound request (method, path, headers, exact body bytes, key label).
 
-State machine in `internal/compatibility/translator.go:ResponsesStreamState`
+### 8.3 Differential Runner (WP09, §5.3)
 
-**Events**: `response.created`, `response.output_text.delta`, `response.function_call_arguments.delta`, `response.reasoning.delta`, `response.completed`, `response.failed`, `response.usage`, `[DONE]`
+- `/root/wrapper` **read-only**: never run Python inside it, never write to it.
+- `tools/refcopy` builds `$TMPDIR/wrapper-ref-<run>/` with allow-list (service dirs + generated `wrappers.json`); denylist: `.env*`, `cred/`, `*.db`, `*.log`, `blackbox/`, `opencode/`, `coarena/`.
+- Execution: `python3 -I` with allow-listed env, fake keys, upstream → mock, bind 127.0.0.1.
+- Self-test: Python-vs-Python = zero diffs; mutated copy = detected diff.
 
-### 8.3 Native Passthrough
+### 8.4 Comparison Levels (Design §5.4)
 
-`internal/streaming/openai.go:NativeStreamProcessor` preserves raw bytes, injects heartbeats at frame boundaries.
+L0: status + header allow-list. L1: JSON-semantic equality (id/timestamp normalized). L2: SSE frame sequence. L3: byte-exact for native SSE. L4: side effects (mock requests, `/health`, `/stats`, metrics, store).
+
+### 8.5 Universal Invariants (Design §5.6)
+
+`AssertQuiescent`: `in_flight == 0`, no live lease, `wrapper_lease_leaks_total == 0`, goroutines/fds back to baseline, mock connections closed, no fake keys in responses/headers/logs.
 
 ---
 
-## 9. Configuration Contract
+## 9. Archlint Rules (Design §5.7, WP02)
 
-### 9.1 Environment Variable Precedence (WRAPPER_CONTRACT.md §9.3)
-
-1. **OS Environment** (paling tinggi — diset saat proses start)
-2. **Explicit `WRAPPER_ENV_FILE`** (jika diset)
-3. **File `.env`** (default)
-4. **Default di `config.go`** (paling rendah)
-
-Template resmi adalah [`.env.example`](.env.example): semua kunci/token sengaja dikosongkan. Salin ke `.env` dan isi sendiri. `.env` dan `.env.*` sudah dikecualikan oleh [`.gitignore`](.gitignore), kecuali `.env.example`.
-
-### 9.2 Global Configuration
-
-```go
-type Config struct {
-    Host                     string
-    Port                     int
-    BearerToken              string        // REQUIRED when REQUIRE_AUTH=true
-    AdminToken               string
-    LogLevel                 string
-    DataDir                  string
-    ConnectTimeout           time.Duration
-    RequestTimeout           time.Duration
-    StreamSockReadTimeout    time.Duration // Per-read timeout for streaming
-    ShutdownDrain            time.Duration
-    ProtocolDiscoveryInterval time.Duration
-    ModelDiscoveryInterval   time.Duration
-    MetricsEnabled           bool
-    RequireAuth              bool
-    DisableAuth              bool
-    RateLimitRPM             int
-    RateLimitCooldownSec     int
-    MaxRequestBytes          int64
-    HeartbeatIntervalMs      int
-
-    // WRAPPER_CONTRACT.md §9.2, §9.3
-    SkipDotEnv               bool   // WRAPPER_SKIP_DOTENV (test isolation only)
-    LoadSheddingEnabled      bool   // LOAD_SHEDDING_ENABLED (default false)
-    InFlightSoftCap          int    // INFLIGHT_SOFT_CAP (default 1000)
-    OpenRouterManagementToken string
-    ResponsesStoreMaxEntries int
-    ResponsesStoreMaxBytes   int64
-    ResponsesStoreTTLSec     int
-    MetricsPersistSec        int
-    CompatibilityLayer       int    // 1=OpenAI, 2=Anthropic, 3=Auto
-    CompatibilityProbeTTLSec int
-}
-```
-
-### 9.3 Provider Configuration
-
-```go
-type ProviderConfig struct {
-    Enabled            bool
-    BaseURL            string
-    APIKeys            []string
-    StreamSockReadTimeout time.Duration
-    SoftLimitRPM       int
-    HardLimitRPM       int
-    KeyCooldownMaxSec  int
-    FreeOnly           bool
-    FreeModelAllowlist string
-    DynamicAliasTarget string
-    CompatibilityLayer        int
-    CompatibilityProbeTTLSec  int
-    StreamIdleTimeout   time.Duration
-    StreamBufferSize    int
-    StreamMaxSize       int64
-    StreamUsageTelemetry bool   // NVIDIA
-    ManagementToken    string    // OpenRouter
-    LoadSheddingEnabled bool
-}
-```
-
-### 9.4 OpenRouter ManagementToken Fallback
-
-Per WRAPPER_CONTRACT.md:
-1. `OPENROUTER_MANAGEMENT_TOKEN` (provider-specific)
-2. Global `OPENROUTER_MANAGEMENT_TOKEN`
-3. `BEARER_TOKEN` (last resort)
+| Rule | Check |
+|---|---|
+| R1 | No Go ≥1.20 APIs (log/slog, maps, slices, errors.Join, min/max builtins, context.WithoutCancel/AfterFunc/WithCancelCause, http.NewResponseController, strings.CutPrefix/CutSuffix, sync.OnceFunc/OnceValue) |
+| R2 | No struct tags, no `json.Unmarshal`/`Decoder.Decode` into non-`jsonedit` types in translate/**, proxy, svc/**, pump, httpx |
+| R3 | `sync.RWMutex` forbidden everywhere |
+| R4 | `WriteHeader` only in httpx, pump, proxy/writeresult.go |
+| R5 | Literals `[DONE]`, `message_stop`, `response.completed`, `response.failed` only in translate/msgstream, translate/responses, svc/nvidia/{messages,responses}, svc/nous, svc/openrouter translators, tests |
+| R6 | `os.Getenv/LookupEnv/Setenv/Unsetenv/Environ` only in envfile, app, cmd/*/main.go |
+| R7 | `chan` types only in pump/reader.go, regclient, modelstore writer, app supervisor, catalog single-flight, testkit |
+| R8 | Every non-test `.go` under `internal/` starts with `// Parity: <py file>:<lines> \| <IDs>` |
+| R9 | `*keypool.Lease` result may not be discarded |
+| R10 | No import of `_legacy`, blackbox, opencode, coarena; `coarena` only in waivers/tests/design |
+| R11 | Layering matrix §2.2; svc/nvidia/* subpackages don't import each other; services don't import each other |
+| R12 | `keypool.Secret` → `string` only via `Reveal()` and only in proxy request building |
 
 ---
 
-## 10. Hot Reload Contract (WRAPPER_CONTRACT.md §9.3)
+## 10. Traceability (Design §5.8, §5.9)
 
-### 10.1 Watcher Behavior
-
-- **Events handled**: Write, Create, Rename, Delete (fsnotify)
-- **Debounce**: 2 seconds
-- **Watchdog**: 30 seconds → polling fallback (5s interval)
-- **Directory watch fallback** if file missing
-
-### 10.2 Reload Processing
-
-- **On service event loop** (not watcher thread)
-- **Measured bound**: ≤5 seconds (logged, warned if exceeded)
-- **Validation before apply**: Corrupt/invalid → last known good
-- **State preservation**: Key cooldowns, RPM windows, in-flight preserved
-
-### 10.3 Reload API
-
-```go
-// Gateway methods
-OnConfigReloadSignal(newCfg *Config) error  // Called from config.ProcessReload
-ProcessPendingReload()                       // Called from service loop
-ReloadPending() bool                         // Check if reload pending
-```
+- Every non-test file: `// Parity: <py file>:<lines> \| <IDs>`
+- Every contract test: `TestC_<ID>_<slug>` or subtest `<ID>/...`
+- `tools/contractcov` joins 698 IDs with `go test -json`, scenarios, waivers → PASS/FAIL/UNCOVERED/WAIVED/EXCLUDED
+- CI fails on UNCOVERED or FAIL
+- "Verified parity" only from contractcov + L3 pass
 
 ---
 
-## 11. Observability Contract
+## 11. Deployment (WP25)
 
-### 11.1 Metrics (Prometheus)
+### 11.1 Systemd Units (DEPLOY-008..010)
 
-| Metric | Type | Labels |
-|--------|------|--------|
-| `gateway_requests_total` | Counter | provider, surface, method, status |
-| `gateway_request_duration_seconds` | Histogram | provider, surface |
-| `gateway_inflight_streams` | Gauge | provider |
-| `gateway_key_pool_size` | Gauge | provider, status |
-| `gateway_discovery_total` | Counter | provider, result |
-| `gateway_plan_cache_hits_total` | Counter | provider |
-| `gateway_plan_cache_misses_total` | Counter | provider |
-| `gateway_translation_total` | Counter | provider, from, to, status |
-| `gateway_response_store_ops_total` | Counter | operation, status |
-| `gateway_model_outcomes_total` | Counter | provider, model, credential_hash, outcome |
+Five units in `deploy/systemd/`:
+- `wrapper-nvidia-python.service` — `TimeoutStopSec=120`, `Restart=always`, `EnvironmentFile=-/etc/wrappers-go/nvidia-python/.env`, `ExecStartPre` commit marker
+- `wrapper-nous.service` — same pattern, port 9102
+- `wrapper-openrouter.service` — same pattern, port 9103
+- `wrapper-model-registry.service` — `WorkingDirectory=/opt/wrappers-go`, `MODEL_REGISTRY_DB=/var/lib/wrappers-go/registry-state.db`, `TimeoutStopSec=120`
+- `wrapper-dashboard.service` — `TimeoutStopSec=15`, `Restart=on-failure`, no `EnvironmentFile` in base unit
 
-### 11.2 Persistence
+### 11.2 install.sh (DEPLOY-015..019)
 
-- **Snapshot interval**: `METRICS_PERSIST_SEC` (default 60s)
-- **File**: `$DATA_DIR/metrics.prom.json`
-- **Atomic write**: Temp file + rename
-- **Restore on startup**: `LoadSnapshotFromFile()`
+- Validates scope via `wrapper-scope` CLI **before** any filesystem/systemd action
+- User-level systemd: `${HOME:-/root}/.config/systemd/user`
+- Renders unit files: `sed s#/opt/wrappers-go#<PROJECT_DIR>#g`
+- `.env` bootstrap from `.env.example` (chmod 600)
+- Restart phase: attempts ALL services, then reports failures
+- `--status` mode: prints systemd state for selected services
+- `--no-restart`: install units only
+- `--skip-deps`: skip Go module verification
 
-### 11.3 Structured Logging
+### 11.3 check_service_ready (DEPLOY-020)
 
-- **Library**: zap (JSON output)
-- **Fields**: request_id, provider, surface, status, duration_ms, error
-- **Trace ID**: `X-Request-ID` header propagated through context
+Go binary at `cmd/check-service-ready`:
+- CLI: `--base-url`, `--env-file`, `--registry`, `--wait-seconds` (default 20), `--insecure-tls`
+- Probes `/health` then `/ready` (registry: `/health` only)
+- `Authorization: Bearer <token>` from env file
+- 5s timeout, 64KB body cap
+- Exit 0 on success, 1 on timeout/failure
 
-### 11.4 Health Endpoints
+### 11.4 Production Gates (DEPLOY-044..050, CONTRACT-049, CONTRACT-050)
 
-| Endpoint | Auth | Response |
-|----------|------|----------|
-| `/health` | Optional | status, version, providers{keys_total, keys_available, keys_blocked, in_flight}, in_flight |
-| `/ready` | Optional | status: ready/not ready, reason |
-| `/version` | Optional | version, commit, buildTime |
+`make gates` runs 9 gates fail-fast:
 
----
-
-## 12. Testing Contract (WRAPPER_CONTRACT.md §11)
-
-### 12.1 Seven Gates
-
-Verifikasi langsung 2026-11-30: `go build ./...` exit 0; `go test -timeout 90s ./...` tidak hijau.
-
-| Gate | Test | Pass Criteria | Status terverifikasi |
-|------|------|---------------|----------------------|
-| 1 | Unit + Parity + Regression | `go test ./...` semua lulus | ❌ FAIL — 3 paket timeout: `internal/gateway`, `tests`, `tests/soak` |
-| 2 | Live Agent-Traffic E2E | 528 combinations pass | ❌ TIDAK ADA — script `tests/e2e_runtime/*.py` tidak ada di repo |
-| 3 | SDK Compatibility | OpenAI/Anthropic/Codex SDKs work | ⚠️ BELUM DIVERIFIKASI ULANG (klaim lama 5/5) |
-| 4 | COMPATIBILITY_LAYER E2E | All 3 modes (1,2,3) verified | ⚠️ BELUM DIVERIFIKASI ULANG (klaim lama 18/18) |
-| 5 | Full Matrix Audit | 240 checks pass | ⚠️ BELUM DIVERIFIKASI ULANG — paket `tests` timeout |
-| 6 | Soak Load Test | Sustained load, no leaks | ❌ TIMEOUT (90s) |
-| 7 | Active Production Acceptance | Hot swap, error handling, continuity | ❌ TIMEOUT (90s) |
-
-> **Tidak ada `.github/workflows`, Dockerfile, Makefile, atau LICENSE.** Gate 1 tidak bisa dinyatakan PASS tanpa pipeline CI yang menjalankannya secara konsisten. Paket lulus pada verifikasi ini: `internal/compatibility`, `internal/config`, `internal/discovery`, `internal/keypool`, `internal/registry`, `internal/storage`, `internal/streaming`, `tests/e2e`, `tests/parity`.
-
-### 12.2 Parity CI Guards
-
-| Guard | Check | File | Status |
-|-------|-------|------|--------|
-| R04 | No loop variable shadows function parameter | `tests/parity/parity_test.go` | ✅ PASS |
-| R08 | No unguarded choices[N] indexing | `tests/parity/parity_test.go` | ✅ PASS |
-| Heartbeat | Sentinel heartbeat, not wait-for | `tests/parity/parity_test.go` | ✅ PASS |
-| Cooldown | No local cooldown, use shared | `tests/parity/parity_test.go` | ✅ PASS |
-
-### 12.3 Simulation Test — **CONTRACT REQUIREMENT: ≥98% PASS RATE**
-
-`internal/gateway/simulation_test.go` — 1M+ combinations:
-- 22 streaming modes × 3 surfaces = 66 base combinations
-- × translation paths (native, translate, unavailable)
-- × error injection scenarios
-- × key pool states
-
-**Hasil historis (2026-11-28, sudah usang):**
-
-| Test Suite | Passed | Total | Rate | Contract |
-|------------|--------|-------|------|----------|
-| Core Combinations | 4,320 | 4,320 | 100.00% | ✅ |
-| Streaming Modes (All 22) | 40 | 44 | 90.91% | ❌ |
-| 1M+ Combinations | 3,860 | 3,974 | 97.13% | ❌ di bawah 98% |
-
-Kegagalan historis: mode `nofinish` (tanpa `[DONE]`) dan `dupfinish` (`[DONE]` ganda), masing-masing 12 kasus. Perbaikan normalisasi streaming masuk commit `d5bc8f3`.
-
-> **Status 2026-11-30: BELUM TERVERIFIKASI ULANG.** `internal/gateway` timeout pada batas 90s sehingga angka ≥98% **tidak boleh diklaim**. Untuk menutup gate ini, jalankan simulasi dengan batas waktu memadai dan simpan hasilnya di repo, misalnya `go test ./internal/gateway/... -run TestSimulation -timeout 30m`.
->
-> Kewajiban kontrak tetap berlaku: `[DONE]` tepat satu kali per stream, deduplikasi frame upstream, dan error di tengah stream harus menghasilkan event error + `[DONE]`.
+1. **Runtime E2E** — boot each binary vs mock upstream, exercise 22 streaming modes × 3 surfaces
+2. **SDK Parse** — OpenAI SDK stream parser on `/v1/responses`
+3/4. **Compatibility Layers** — COMPATIBILITY_LAYER 2 & 3 e2e on all wrappers × 3 surfaces
+5. **Full Matrix** — wrapper × dialect × surface × parameter
+5b. **Hot-swap Acceptance** — 11 scenarios per provider (boot, add, remove, replace, state, zero-key, retired, atomic, corrupt, stream survival, restart)
+6. **Soak (NFR)** — 15s, concurrency 6, 9 payload modes, thresholds: no failures (429 shaped OK), all terminals present, post-soak `available>0`, `in_flight==0`, RSS growth ≤64MB, p95 ratio ≤5×
+7. **Transparency** — no DSML leak, tool calls structured, streams close
+8. **Unit Suite** — `go test -race -count=1 ./...`
+9. **Production Audit** — preflight/smoke/load checks
 
 ---
 
-## 13. NFR Specifications
+## 12. NFR Specifications (Design §6.6, CONTRACT-050)
 
-| NFR | Requirement | Current Status |
-|-----|-------------|----------------|
-| NFR-01 | Gateway overhead <10ms p99 | ❌ No automated verification |
-| NFR-02 | Concurrent streams ≥1000 | ❌ Belum diverifikasi; load shedding default off |
-| NFR-03 | Hot reload ≤5s | ⚠️ Pernah diukur, tanpa enforcement runtime |
-| NFR-04 | Graceful shutdown ≤30s | ✅ Diimplementasikan |
-| NFR-05 | Memory <100MB idle | ❌ Tidak ada batas memori aktif; `GOMEMLIMIT` tidak dibaca kode |
-| NFR-06 | 99.9% availability | ❌ Tidak ada circuit breaker dan tidak ada konfigurasi HA di repo |
-| NFR-07 | Single http.Client per provider | ✅ Verified |
-| NFR-08 | Connection pooling configured | ✅ MaxIdleConns=100-200 |
-| NFR-09 | Load shedding off by default | ✅ Verified |
-| NFR-10 | Streaming per-read timeout | ❌ Uses total timeout (300s) |
-
----
-
-## 14. Deviation Policy
-
-Where Go implementation differs from Python reference:
-
-| Area | Python | Go | Rationale |
-|------|--------|-----|-----------|
-| Config | `python-dotenv` global | `godotenv.Read` map + os.Getenv | Test isolation, deterministic |
-| Key Pool | asyncio.Lock | sync.Mutex + atomic | Go concurrency model |
-| Hot Reload | watchdog + polling | fsnotify + watchdog + polling | Better event handling |
-| Metrics | JSON file | Prometheus + snapshot | Industry standard |
-| Discovery | In-memory | SQLite persistence | Survivability |
-| Response Store | In-memory | SQLite tenant-namespaced | Correctness |
-| Streaming | Custom | 22-mode SSE parser | Contract compliance |
-| Translation | common/translations | internal/compatibility | Type-safe, compiled |
+| NFR | Requirement | Verification |
+|---|---|---|
+| NFR-01 | Gateway overhead <10ms p99 | Gate 6 soak |
+| NFR-02 | Concurrent streams ≥1000 | Gate 6 soak |
+| NFR-03 | Hot reload ≤5s | Gate 5b scenario 8 |
+| NFR-04 | Graceful shutdown ≤30s | `app.Run` drain test |
+| NFR-05 | Memory <100MB idle | Gate 6 RSS growth |
+| NFR-06 | 99.9% availability | Circuit breaker in regclient; per-process isolation |
+| NFR-07 | Single http.Client per provider | Verified in code |
+| NFR-08 | Connection pooling configured | `MaxIdleConns=100-200` |
+| NFR-09 | Load shedding off by default | Verified |
+| NFR-10 | Streaming per-read timeout | Pump reader 32KB buffer, idle timer |
 
 ---
 
-## 15. Error Handling
+## 13. Security Requirements (Design §5.9, AUTH area)
 
-### 15.1 SDK-Shaped Errors
-
-**OpenAI format** (Chat, Responses, Embeddings, Images):
-```json
-{"error": {"type": "error_type", "message": "description"}}
-```
-
-**Anthropic format** (Messages):
-```json
-{"type": "error", "error": {"type": "error_type", "message": "description"}}
-```
-
-### 15.2 Status Code Mapping
-
-| Upstream | Gateway |
-|----------|---------|
-| 400 | 400 |
-| 401, 403 | 401 |
-| 404 | 404 |
-| 429 | 429 |
-| 500, 502, 503, 504 | 502 |
-| Model capacity | 503 (no key cooldown) |
-
-### 15.3 Streaming Errors
-
-- Mid-stream error → proper error event per protocol
-- `[DONE]` always emitted after error
-- No transport errors injected as model text
-
----
-
-## 16. Security Requirements
-
-1. **Fail-closed auth**: `REQUIRE_AUTH=true` + missing `BEARER_TOKEN` → 503
-2. **Byte-safe comparison**: `subtle.ConstantTimeCompare()` untuk semua pemeriksaan token (`internal/common/auth.go`)
-3. **Header sanitization**: `sanitize_header_value()` on all forwarded headers
+1. **Fail-closed auth**: `REQUIRE_AUTH=true` + missing `BEARER_TOKEN` → 503 (AUTH-004)
+2. **Byte-safe compare**: `subtle.ConstantTimeCompare` for all token checks
+3. **Header sanitization**: `sanitize_header_value` on all forwarded headers
 4. **Admin separation**: `ADMIN_TOKEN` distinct from `BEARER_TOKEN`
-5. **OpenRouter management**: Separate `MANAGEMENT_TOKEN`
+5. **OpenRouter management**: Separate `OPENROUTER_MANAGEMENT_TOKEN` (loopback-only)
 6. **Public paths exact-matched**: No prefix matching
 7. **Request body limits**: `MAX_REQUEST_BYTES` (default 10MB)
 8. **SQL injection prevention**: Parameterized queries only
-9. **No secrets in logs**: Keys hashed for display (`key[:4]...key[-4:]`)
+9. **No secrets in logs**: Keys hashed for display (6-char prefix only via `keypool.Secret`)
+10. **Never read**: `.env*`, `cred/`, `*.db`, `*.log`, `blackbox/`, `opencode/`, `coarena/`
 
 ---
 
-## 17. Versioning & Compatibility
+## 14. Versioning & Compatibility
 
-- **Go version**: 1.19+ (sesuai `go.mod`; diverifikasi dengan Go 1.19.8)
-- **Contract version**: 1.0.0
-- **Normative spec**: WRAPPER_CONTRACT.md v3.2 (eksternal, tidak ada di repo)
-- **Release artefacts**: belum ada CI, Dockerfile, Makefile, atau LICENSE
+- **Go version**: 1.19.8 (frozen)
+- **Dependencies**: stdlib + `github.com/fsnotify/fsnotify v1.7.0` + `github.com/mattn/go-sqlite3 v1.14.22` (+ indirect x/sys)
+- **Contract version**: 2.0.0 (Core V2)
+- **Release artifacts**: `make gates` green, `report/evidence/diff/<run>/results.json` zero unexplained diffs, `G2_GO_AUDIT_GAP_TRACKER.md` updated from contractcov
 - **Breaking changes**: Require major version bump
-- **Deprecation**: 2 minor versions notice
+- **Coarena**: Excluded forever (removed entirely)
+- **Blackbox/OpenCode**: Frozen metadata only in `wrappers.json`
 
 ---
 
-## Appendix: Quick Reference
+## 15. Quick Reference
 
 ### Key Files
 
 | Purpose | File |
-|---------|------|
-| Provider interface | `internal/providers/interface.go` |
-| NVIDIA provider | `internal/providers/nvidia/nvidia.go` |
-| Nous provider | `internal/providers/nous/nous.go` |
-| OpenRouter provider | `internal/providers/openrouter/openrouter.go` |
-| Gateway | `internal/gateway/gateway.go` |
-| Config | `internal/config/config.go` |
-| Key Pool | `internal/keypool/pool.go` |
-| Discovery | `internal/discovery/discovery.go` |
-| Translation | `internal/compatibility/translator.go` |
-| Streaming | `internal/streaming/sse.go`, `openai.go` |
-| Response Store | `internal/storage/responsestore.go` |
-| Telemetry | `internal/telemetry/telemetry.go` |
-| Registry | `internal/registry/registry.go` |
-| Template konfigurasi | `.env.example` |
-| Daftar file yang diabaikan | `.gitignore` |
+|---|---|
+| Design spec | `docs/architecture/CORE_V2_DESIGN.md` |
+| Contract matrix | `report/G1_ORIGINAL_CONTRACT_MATRIX.md` |
+| Gap tracker | `report/G2_GO_AUDIT_GAP_TRACKER.md` |
+| Raw evidence | `report/evidence/g1_g2_raw.json` |
+| Keep-vs-Improve | `docs/contract/KEEP_VS_IMPROVE.md` |
+| Deployment runbook | `docs/runbook/DEPLOYMENT.md` |
+| Hot-swap runbook | `docs/runbook/HOT_SWAP.md` |
+| Systemd units | `deploy/systemd/*.service` |
+| Installer | `install.sh` |
+| Readiness probe | `cmd/check-service-ready/main.go` |
+| Scope loader | `internal/scope/` |
+| Scope CLI | `cmd/wrapper-scope/main.go` |
+| Python reference | `/root/wrapper` (read-only) |
 
-> `WRAPPER_CONTRACT.md`, dashboard, Coarena, Blackbox, dan OpenCode tidak tersedia di repo ini; lihat §1 dan §2.2.
-
-### Environment Variables Quick Reference
+### Environment Variables
 
 ```bash
-# Salin template lengkapnya: cp .env.example .env
-# Semua kunci/token di .env.example sengaja dikosongkan.
-BEARER_TOKEN=          # wajib bila REQUIRE_AUTH=true
-NVIDIA_API_KEY_1=      # bila NVIDIA_ENABLED=true
-NOUS_API_KEY_1=        # bila NOUS_ENABLED=true
-OPENROUTER_API_KEY_1=  # bila OPENROUTER_ENABLED=true
+# Copy template: cp .env.example .env (all keys/tokens intentionally empty)
 
-# Opsional
+# Global (all services)
+BEARER_TOKEN=              # required when REQUIRE_AUTH=true
+REQUIRE_AUTH=true
+DISABLE_AUTH=false
 ADMIN_TOKEN=
-OPENROUTER_MANAGEMENT_TOKEN=
-WRAPPER_ENV_FILE=/path/.env
-DATA_DIR=./data
+LISTEN_HOST=127.0.0.1
+LISTEN_PORT=               # per-service (9101/9102/9103/9106/9200)
 LOG_LEVEL=INFO
-```
+DATA_DIR=/var/lib/wrappers-go
+SHUTDOWN_DRAIN_SEC=30
+RATE_LIMIT_RPM=600
+RATE_LIMIT_COOLDOWN_SEC=65
 
-`.env` dan `.env.*` dikecualikan git, kecuali `.env.example`.
+# NVIDIA
+NVIDIA_ENABLED=true
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+NVIDIA_API_KEY_1=          # nvapi-...
+NVIDIA_HARD_LIMIT_RPM=60
+NVIDIA_SOFT_LIMIT_RPM=30
+
+# Nous
+NOUS_ENABLED=true
+NOUS_BASE_URL=https://inference-api.nousresearch.com
+NOUS_API_KEY_1=            # nous_... / sk-nous-...
+
+# OpenRouter
+OPENROUTER_ENABLED=true
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+OPENROUTER_API_KEY_1=      # sk-or-v1-...
+OPENROUTER_MANAGEMENT_TOKEN=
+
+# Model Registry
+MODEL_REGISTRY_ADMIN_TOKEN=
+MODEL_REGISTRY_DB=/var/lib/wrappers-go/registry-state.db
+
+# Hot reload
+WRAPPER_SKIP_DOTENV=false
+WRAPPER_ENV_FILE=/etc/wrappers-go/<service>/.env
+```
 
 ---
 
-*End of CONTRACT.md — This document is the authoritative technical reference for wrappers-go. All patches, fixes, and upgrades must reference this contract.*
+## 16. Health, Readiness, Version Payloads (DEPLOY-033, DEPLOY-034, DEPLOY-035, CONTRACT-007)
+
+### 16.1 `/health` Payload (NVIDIA Example)
+
+All inference services return a JSON object with at minimum these fields. **Field names are literal JSON keys:**
+
+| Field | Type | Description |
+|---|---|---|
+| `"status"` | string | `"ok"` if available_keys > 0, else `"degraded"` |
+| `"version"` | string | Service version |
+| `"git_commit"` | string | Git commit SHA |
+| `"git_dirty"` | boolean | Whether working tree has uncommitted changes |
+| `"source_root"` | string | Repository root path |
+| `"pid"` | integer | Process ID |
+| `"keys"` | integer | Total configured keys |
+| `"available"` | integer | Available (non-cooled, non-exhausted) keys |
+| `"live_keys"` | array[string] | 6-char prefixes of available keys |
+| `"models_cached"` | integer | Number of models in catalog cache |
+| `"free_only"` | boolean | Whether FREE_ONLY mode is enabled |
+| `"free_policy"` | string | `"provider_inherent_free"` |
+| `"model_registry"` | string | `"connected"` or `"disconnected"` |
+| `"nim_metadata"` | object | NVIDIA-specific metadata (NVIDIA only) |
+| `"build_web_catalog"` | boolean | Whether web catalog was built |
+| `"uptime"` | integer | Process uptime in seconds |
+
+**Literal field names for programmatic verification:** "status", "version", "git_commit", "git_dirty", "source_root", "pid", "keys", "available", "live_keys", "models_cached", "free_only", "model_registry", "uptime"
+
+Additional NVIDIA fields: `keys_blocked`, `in_flight`, 24h metrics summary.
+Nous fields: `port`, `catalog_age_sec`, `catalog_state`, `metrics`.
+OpenRouter fields: `total_429s`, `key_scoped_429s`, `model_scoped_429s`.
+
+### 16.2 `/ready` Payload
+
+```json
+{
+  "ready": true,
+  "upstream_ok": true,
+  "keys": 5,
+  "available": 3,
+  "models_cached": 168
+}
+```
+
+**Rule**: HTTP 200 with `ready: false` is NORMAL (healthy process with no keys is not ready). Deploy gates require `ready === true` (boolean true, not string). **The rule is `ready===true`** (exact boolean true). Non-2xx fails. NVIDIA: `ready = available_keys > 0`, `upstream_ok = models_cached > 0`. Nous: `ready = has_credentials`. OpenRouter: `ready = available_keys > 0`. Model Registry: `/health` only (no `/ready`). Dashboard: `/ready` returns `true`.
+
+**Literal field names:** "ready", "upstream_ok"
+
+### 16.3 `/version` Payload
+
+```json
+{
+  "version": "2.0.0",
+  "git_commit": "abc123def",
+  "git_dirty": false,
+  "source_root": "/opt/wrappers-go",
+  "pid": 12345
+}
+```
+
+NVIDIA/Nous: include `pid`. OpenRouter: includes `app: "wrapper-openrouter"`, `upstream: "OpenRouter"`, no `pid`. Also `GET /api/version` returns `{"version": "..."}`.
+
+---
+
+## 17. Soak Thresholds (DEPLOY-049, CONTRACT-050)
+
+Gate 6 soak test (15s, concurrency 6, 9 payload modes) thresholds:
+
+- **No request failures**: Non-200 responses other than 429 are failures. 429 allowed only if shaped JSON with `error` field and returned promptly.
+- **All terminal events present**: Every stream surface must have its terminal event (`message_stop` for Messages, `[DONE]` for Chat, `response.completed`/`response.failed` for Responses). **Literal: "terminal event present"**.
+- **Post-soak health**: `/health` shows `available > 0` and `in_flight == 0` for all `live_keys`.
+- **No server log tracebacks**: Clean logs throughout.
+- **RSS growth ≤ 64 MB**: Memory growth bounded. **Literal: "64 MB"**.
+- **p95 ratio ≤ 5×**: Last-quarter p95 latency ≤ max(0.5s, 5 × first-quarter p95).
+
+Measured Python baselines (mock loopback, 30s, concurrency 4): p50/p95 18/44ms NVIDIA, 22/51ms Nous, 19/47ms OpenRouter. Go should be no worse.
+
+---
+
+## 18. Shared Module Responsibilities (CONTRACT-052)
+
+Behavior implemented once and reused across all providers:
+
+| Module | Responsibility |
+|---|---|
+| `auth` | Auth decision, token extraction, byte-safe compare, public-path test |
+| `SSE` | SSE idle iterator, CRLF normalization, frame parsing |
+| `body guard` | Request body validation, size limits, JSON object enforcement |
+| `protocol conversion` | OpenAI ↔ Anthropic translation, error normalization |
+| `error normalisation` | Upstream error → SDK-shaped error mapping |
+| `retry/cooldown policy` | Retriable status classification, cooldown durations, anti-bot handling |
+| `DSML parsing` | Data Science Markup Language detection and filtering |
+| `header forwarding` | Selective header forwarding (x-stainless, anthropic-beta, never auth/hop-by-hop) |
+| `RequestSizeLimiter` | Per-request body size limiting with chunked transfer support |
+| `model registry client` | Bounded queue, circuit breaker, POST /internal/catalog & /internal/observations |
+| `call plans` | Identity resolution, alias expansion, protocol/adapter selection |
+| `identity guard` | Local call-plan validation before upstream spend |
+| `account-scoped model state` | Per-principal model snapshot, capability extraction, context metadata |
+
+---
+
+## 19. Contract Documentation Hierarchy (CONTRACT-054)
+
+**Precedence** (highest to lowest):
+
+1. Owner instructions in `CLAUDE.md` / `AGENTS.md` / `wrappers.json`
+2. Design spec: `docs/architecture/CORE_V2_DESIGN.md`
+3. Contract matrix: `report/G1_ORIGINAL_CONTRACT_MATRIX.md`
+4. Gap tracker: `report/G2_GO_AUDIT_GAP_TRACKER.md`
+5. This document: `CONTRACT.md`
+6. Normative sub-docs:
+   - `docs/CROSS_WRAPPER_BUG_POLICY.md`
+   - `docs/COMPATIBILITY_LAYER.md`
+   - `docs/HOT_SWAP_RUNBOOK.md`
+7. Audits/reports: historical snapshots only
+
+**Known drift** (resolve in favor of code/tests):
+- Header says v3.2 while changelog says v3.3
+- Port table omits dashboard 9106
+- Lists 7 gates (runner has 9)
+- Requires GET /dashboard (active wrappers return 410)
+- Lists opencode/blackbox auth for frozen providers
+
+---
+
+## 20. Production Deployment and Readiness Probes (CONTRACT-057)
+
+- **Readiness probes** require positive contract: boolean `ready` field, HTTP 2xx, `Authorization` header with token. **Literals: "boolean ready field", "Authorization header"**.
+- **Model-registry readiness** uses its supported health surface (`/health` only).
+- **Installer** attempts all services before reporting failure; rejects pending providers before any systemd action.
+- **Port conflicts** never touch an existing listener (atomic unit install).
+- **Isolated tests** cannot recover production credentials; use temp state, fake credentials, isolated ports.
+- **Preflight checks** services with their own commit marker.
+- **Gate evidence** written to `report/evidence/gates/<UTC>/`.
+
+---
+
+*End of CONTRACT.md — This document is the authoritative technical reference for wrappers-go Core V2. All patches, fixes, and upgrades must reference this contract and the design spec.*

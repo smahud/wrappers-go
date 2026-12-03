@@ -1,0 +1,311 @@
+{
+  "wrappers": {
+    "nvidia-python": {
+      "port": 9101,
+      "module": "cmd/nvidia-python",
+      "entry_point": "main",
+      "upstream": "NVIDIA NIM",
+      "status": "production",
+      "structure": "standardized",
+      "run_command": "/opt/wrappers-go/bin/nvidia-python",
+      "env_prefix": "NVIDIA_",
+      "supports": [
+        "openai_chat",
+        "openai_responses",
+        "anthropic_messages",
+        "embeddings",
+        "rerank",
+        "images"
+      ],
+      "client_qualification": {
+        "status": "qualified_for_tested_model_and_clients",
+        "verification_stage": "live_production",
+        "rollout_status": "completed",
+        "verified_model": "nvidia/nemotron-3-super-120b-a12b",
+        "verified_clients": {
+          "Claude Code": "2.1.202",
+          "Codex": "0.160.1",
+          "OpenCode client": "1.17.20"
+        },
+        "verified_surfaces": [
+          "openai_chat",
+          "openai_responses",
+          "anthropic_messages"
+        ],
+        "verified_native_features": [
+          "responses_sdk_stream_accumulation_openai_2_31_and_2_54",
+          "responses_function_call_and_full_history_function_result"
+        ],
+        "limitations": "Live checks qualify the recorded models/client versions with bounded CLI replies and strict required-value echo tool loops. They do not prove every model, workload, future protocol update, native previous_response_id continuity across credential changes, or model-side strict schema enforcement. Native fields/SSE stay transparent; explicit model selection only, no model fallback.",
+        "known_model_limitations": [
+          {
+            "model": "openai/gpt-oss-20b",
+            "native_responses": "Native Responses SSE used an invalid content index for OpenAI SDK stream accumulation in the recorded check. Native payloads remain transparent; this model is not qualified for Responses.",
+            "evidence": "productions/reports/active-native-response-diagnosis-20261007.json"
+          }
+        ],
+        "evidence": "productions/reports/live-client-qualification-20261011.json",
+        "additional_evidence": [
+          "productions/reports/live-agent-read-qualification-20261011.json",
+          "productions/reports/active-production-rollout-20261011.json",
+          "artifacts/production-final-20261011/production-gates-summary.json"
+        ],
+        "verified_date": "2026-10-11",
+        "verified_agent_features": [
+          "Claude Code Read tool plus final nonce answer",
+          "Codex read-only cat tool plus final nonce answer",
+          "OpenCode client read tool plus final nonce answer"
+        ],
+        "verified_responses_features": [
+          "responses_sdk_stream_accumulation_openai_2_54",
+          "responses_function_call_and_full_explicit_history_function_result"
+        ]
+      },
+      "dashboard_stream": "native_sse",
+      "dashboard_policy": "unified_only",
+      "local_dashboard_routes": "410"
+    },
+    "nous": {
+      "port": 9102,
+      "module": "cmd/nous",
+      "entry_point": "main",
+      "upstream": "Nous Research",
+      "status": "production",
+      "structure": "standardized",
+      "run_command": "/opt/wrappers-go/bin/nous",
+      "env_prefix": "NOUS_",
+      "supports": [
+        "openai_chat",
+        "openai_responses",
+        "anthropic_messages"
+      ],
+      "client_qualification": {
+        "status": "qualified_for_tested_model_and_clients",
+        "verification_stage": "live_production",
+        "rollout_status": "completed",
+        "verified_model": "poolside/laguna-xs-2.1:free",
+        "verified_clients": {
+          "Claude Code": "2.1.202",
+          "Codex": "0.160.1",
+          "OpenCode client": "1.17.20"
+        },
+        "verified_surfaces": [
+          "openai_chat",
+          "openai_responses",
+          "anthropic_messages"
+        ],
+        "verified_native_features": [
+          "responses_sdk_stream_accumulation_openai_2_31_and_2_54",
+          "responses_function_call_and_full_history_function_result"
+        ],
+        "limitations": "Live checks qualify the recorded models/client versions with bounded CLI replies and strict required-value echo tool loops. They do not prove every model, workload, future protocol update, native previous_response_id continuity across credential changes, or model-side strict schema enforcement. Native fields/SSE stay transparent; explicit model selection only, no model fallback. Messages-to-Chat adaptive/effort/budget controls are not qualified as equivalent to Anthropic controls. The selected model can add punctuation to short replies; the recorded strict CLI smoke requires explicit two-character ASCII instructions.",
+        "known_model_limitations": [
+          {
+            "model": "upstage/solar-mini4:free",
+            "native_responses": "Native Responses returned 400 missing tags despite honest valid top-level metadata reaching transport. Chat/Messages passed; this model is not qualified for Responses.",
+            "evidence": "productions/reports/active-native-response-diagnosis-20261007.json"
+          }
+        ],
+        "evidence": "productions/reports/live-client-qualification-20261011.json",
+        "additional_evidence": [
+          "productions/reports/live-agent-read-qualification-20261011.json",
+          "productions/reports/active-production-rollout-20261011.json",
+          "artifacts/production-final-20261011/production-gates-summary.json",
+          "productions/reports/nous-cli-explicit-ascii-qualification-20261011.json"
+        ],
+        "verified_date": "2026-10-11",
+        "verified_agent_features": [
+          "Claude Code Read tool plus final nonce answer",
+          "Codex read-only cat tool plus final nonce answer",
+          "OpenCode client read tool plus final nonce answer"
+        ],
+        "verified_responses_features": [
+          "responses_sdk_stream_accumulation_openai_2_54",
+          "responses_function_call_and_full_explicit_history_function_result"
+        ]
+      },
+      "dashboard_stream": "polling",
+      "dashboard_policy": "unified_only",
+      "local_dashboard_routes": "410"
+    },
+    "openrouter": {
+      "port": 9103,
+      "module": "cmd/openrouter",
+      "entry_point": "main",
+      "upstream": "OpenRouter",
+      "status": "production",
+      "structure": "standardized",
+      "catalog_integrated": true,
+      "management_api": true,
+      "run_command": "/opt/wrappers-go/bin/openrouter",
+      "env_prefix": "OPENROUTER_",
+      "supports": [
+        "openai_chat",
+        "openai_responses",
+        "anthropic_messages",
+        "embeddings",
+        "images"
+      ],
+      "client_qualification": {
+        "status": "qualified_for_tested_model_and_clients",
+        "verified_model": "liquid/lfm-2.5-2.6b:free",
+        "verified_clients": {
+          "Claude Code": "2.1.202",
+          "Codex": "0.160.1",
+          "OpenCode client": "1.17.20"
+        },
+        "verified_surfaces": [
+          "openai_chat",
+          "openai_responses",
+          "anthropic_messages"
+        ],
+        "limitations": "Live checks qualify the recorded models/client versions with bounded CLI replies and strict required-value echo tool loops. They do not prove every model, workload, future protocol update, native previous_response_id continuity across credential changes, or model-side strict schema enforcement. Native fields/SSE stay transparent; explicit model selection only, no model fallback.",
+        "evidence": "productions/reports/live-client-qualification-20261011.json",
+        "verified_date": "2026-10-11",
+        "verification_stage": "live_production",
+        "rollout_status": "completed",
+        "additional_evidence": [
+          "productions/reports/live-agent-read-qualification-20261011.json",
+          "productions/reports/active-production-rollout-20261011.json",
+          "artifacts/production-final-20261011/production-gates-summary.json"
+        ],
+        "verified_agent_features": [
+          "Claude Code Read tool plus final nonce answer",
+          "Codex read-only cat tool plus final nonce answer",
+          "OpenCode client read tool plus final nonce answer"
+        ],
+        "verified_responses_features": [
+          "responses_sdk_stream_accumulation_openai_2_54",
+          "responses_function_call_and_full_explicit_history_function_result"
+        ],
+        "known_model_limitations": [
+          {
+            "model": "liquid/lfm-2.5-2.6b:free",
+            "native_tool_arguments": "The recorded empty-object tool schema produced malformed native JSON arguments. Native data remains transparent; this fixture is not qualified. Required-value echo tools passed on all three surfaces.",
+            "evidence": "productions/reports/live-client-qualification-attempt1-20261011.json"
+          }
+        ]
+      },
+      "dashboard_stream": "polling",
+      "dashboard_policy": "unified_only",
+      "local_dashboard_routes": "410"
+    },
+    "opencode": {
+      "port": 9104,
+      "module": "src.main",
+      "entry_point": "src.main:app",
+      "upstream": "OpenCode",
+      "status": "pending",
+      "maintenance": "frozen",
+      "pending_since": "2026-10-07",
+      "pending_policy": "Do not read, analyze, edit, test, deploy, or patch this provider wrapper until the owner explicitly reactivates it. OpenCode clients remain supported by active wrappers.",
+      "structure": "standardized",
+      "run_command": "uvicorn src.main:app --host 127.0.0.1 --port 9104",
+      "env_prefix": "OPENCODE_",
+      "supports": [
+        "openai_chat",
+        "openai_responses",
+        "anthropic_messages"
+      ]
+    },
+    "blackbox": {
+      "port": 9105,
+      "module": "src.main",
+      "entry_point": "src.main:app",
+      "upstream": "BLACKBOX AI",
+      "status": "pending",
+      "maintenance": "frozen",
+      "pending_since": "2026-10-07",
+      "pending_policy": "Do not read, analyze, edit, test, deploy, or patch this provider wrapper until the owner explicitly reactivates it.",
+      "structure": "standardized",
+      "run_command": "uvicorn src.main:app --host 127.0.0.1 --port 9105",
+      "env_prefix": "BLACKBOX_",
+      "supports": [
+        "openai_chat",
+        "openai_responses",
+        "anthropic_messages"
+      ]
+    },
+    "model-registry": {
+      "port": 9200,
+      "module": "cmd/model-registry",
+      "entry_point": "main",
+      "upstream": "internal",
+      "status": "production",
+      "structure": "service",
+      "run_command": "/opt/wrappers-go/bin/model-registry",
+      "env_prefix": "MODEL_REGISTRY_",
+      "supports": [
+        "model_registry",
+        "call_plan",
+        "catalog_sync"
+      ],
+      "dashboard_stream": "polling",
+      "service_kind": "internal",
+      "dashboard_policy": "unified_only",
+      "local_dashboard_routes": "410"
+    }
+  },
+  "metadata": {
+    "standardized_date": "2026-07-30",
+    "structure_pattern": "cmd/<name>/main.go",
+    "run_pattern": "/opt/wrappers-go/bin/<name> (WorkingDirectory=/opt/wrappers-go, EnvironmentFile=/etc/wrappers-go/<name>/.env)",
+    "audit_status": "remediated_2026-12-01",
+    "circuit_breaker_removed": true,
+    "all_keys_exhausted_returns": 429,
+    "load_shedding_default": "off",
+    "rate_limit_per_ip_rpm_default": 600,
+    "agent_compatibility": "OpenAI and Anthropic compatible clients, including Claude Code, Codex and OpenCode clients; validate the selected endpoint and current client version before release",
+    "production_scope": [
+      "nvidia-python",
+      "nous",
+      "openrouter",
+      "model-registry"
+    ],
+    "pending_wrappers": [
+      "blackbox",
+      "opencode"
+    ],
+    "scope_policy": "Only status=production is eligible for analysis, tests, installation, audit and deployment. Pending provider wrappers are frozen, including explicit selection, until owner reactivation.",
+    "catalog_integration_version": "1.0",
+    "management_api_providers": [
+      "openrouter"
+    ],
+    "qualification_policy": "Lifecycle production selects eligible maintenance scope; it is not proof of every model/client feature. Check per-wrapper client_qualification and current real upstream evidence before rollout.",
+    "dashboard_url": "http://127.0.0.1:9106",
+    "port_allocation": "9100 model-fetcher MCP HTTP server, 9101 NVIDIA, 9102 Nous, 9103 OpenRouter, 9104-9105 frozen reserved providers, 9106 unified dashboard, 9200 model-registry; model-fetcher catalog API 8787",
+    "port_9100_owner": "model-fetcher MCP HTTP server (model_fetcher/mcp_server.py), bound to 127.0.0.1:9100; unchanged",
+    "model_service_ownership": {
+      "catalog_api": {
+        "port": 8787,
+        "owner": "model-fetcher catalog_service.py",
+        "contract": "JSON catalog and metrics",
+        "dashboard_routes": "410"
+      },
+      "catalog_mcp": {
+        "port": 9100,
+        "owner": "model-fetcher mcp_server.py",
+        "contract": "MCP Streamable HTTP plus health/readiness",
+        "dashboard_routes": "410"
+      },
+      "model_registry": {
+        "port": 9200,
+        "owner": "wrapper model-registry service",
+        "contract": "provider-scoped model registry and call-plan metadata",
+        "dashboard_routes": "404"
+      }
+    }
+  },
+  "dashboard": {
+    "status": "production",
+    "port": 9106,
+    "module": "cmd/dashboard",
+    "entry_point": "main",
+    "structure": "control_service",
+    "run_command": "/opt/wrappers-go/bin/dashboard",
+    "lowest_available_port_reason": "9100 is owned by the unrelated model-fetcher MCP HTTP server; active inference wrappers are ordered 9101-9103, frozen providers are reserved at 9104-9105, and the unified dashboard uses 9106. The model-fetcher service and its port are unchanged.",
+    "single_operational_dashboard": true,
+    "local_dashboard_routes": "410 on active wrappers and model-fetcher; frozen providers remain untouched",
+    "model_plane_transport": "server-side bounded poll-to-SSE, five-second snapshots; not native upstream events"
+  }
+}

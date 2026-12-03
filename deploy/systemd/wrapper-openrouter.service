@@ -1,0 +1,21 @@
+[Unit]
+Description=wrapper-openrouter: OpenRouter API proxy (port 9103)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wrappers-go/openrouter
+Environment=PYTHONPATH=/opt/wrappers-go/openrouter
+EnvironmentFile=-/opt/wrappers-go/openrouter/.env
+Environment=LOG_FILE=/opt/wrappers-go/openrouter/openrouter.log
+ExecStartPre=/bin/bash -c 'mkdir -p /opt/wrappers-go/runtime && git -C /opt/wrappers-go rev-parse HEAD > /opt/wrappers-go/runtime/openrouter.commit 2>/dev/null || true'
+ExecStart=/opt/wrappers-go/bin/openrouter
+Restart=always
+RestartSec=3
+TimeoutStopSec=120
+StandardOutput=append:/opt/wrappers-go/openrouter/openrouter.log
+StandardError=append:/opt/wrappers-go/openrouter/openrouter.log
+
+[Install]
+WantedBy=default.target
