@@ -56,6 +56,9 @@ type Deps struct {
 	eventsStopCtx    context.Context
 	eventsStopCancel context.CancelFunc
 	eventsWorkerWG   sync.WaitGroup
+	// StartEventsWorker controls whether the events worker is started in Mount.
+	// Set to false in tests (skipBackgroundTasks) to avoid goroutine leaks.
+	StartEventsWorker bool
 
 	// SSE client tracking (STREAMING-048 fix)
 	sseClientsMu sync.Mutex
@@ -108,14 +111,53 @@ func Mount(r *httpx.Router, d *Deps) {
 		d.BuildWebCatalogRegistry = &noopRegistryClient{}
 	}
 
-	// Start events worker if EventsFile is configured (METRICS-010 fix, STREAMING-048 fix)
+	// Start events worker if EventsFile is configured and StartEventsWorker is true (METRICS-010 fix, STREAMING-048 fix)
 	// Uses mutex-protected ring buffer with context cancellation (archlint R7 fix)
-	if d.EventsFile != "" {
+	// StartEventsWorker is false in tests (skipBackgroundTasks) to avoid goroutine leaks
+	if d.EventsFile != "" && d.StartEventsWorker {
 		d.eventsBuf = make([]map[string]interface{}, 0, 1000)
 		d.eventsStopCtx, d.eventsStopCancel = context.WithCancel(context.Background())
 		d.eventsWorkerWG.Add(1)
 		go d.eventsWorker()
 	}
+
+	// Register ops endpoints
+	r.Get("/health", d.handleHealth)
+	r.Get("/ready", d.handleReady)
+	r.Get("/version", d.handleVersion)
+	r.Get("/api/version", d.handleAPIVersion)
+	r.Get("/", d.handleRoot)
+	r.Handle([]string{http.MethodHead}, "/", d.handleRootHead)
+	r.Get("/favicon.ico", d.handleFavicon)
+	r.Get("/events", d.handleEvents)
+	r.Get("/dashboard", d.handleDashboard410)
+	r.Get("/dashboard.html", d.handleDashboard410)
+	r.Get("/stats", d.handleStats)
+	r.Get("/metrics", d.handleMetrics)
+	r.Get("/metrics/prom", d.handleMetricsProm)
+	r.Get("/metrics/tokens", d.handleMetricsTokens)
+	r.Get("/metrics/models", d.handleMetricsModels)
+	r.Get("/metrics/models/timeseries", d.handleMetricsModelsTimeseries)
+	r.Get("/metrics/keys", d.handleMetricsKeys)
+	r.Get("/metrics/activity", d.handleMetricsActivity)
+	r.Get("/metrics/rate-limits", d.handleMetricsRateLimits)
+	r.Get("/metrics/model-status", d.handleMetricsModelStatus)
+	r.Get("/metrics/chart/hourly", d.handleMetricsChartHourly)
+	r.Get("/metrics/chart/daily", d.handleMetricsChartDaily)
+	r.Post("/metrics/reset", d.handleMetricsReset)
+	r.Post("/admin/heal-in-flight", d.handleHealInFlight)
+	r.Get("/v1/models", d.handleModels)
+	r.Get("/v1/models/{model_id:path}", d.handleModelInfo)
+	r.Get("/v1/engines", d.handleEngines)
+	r.Get("/v1/engines/{model_id:path}", d.handleEngineInfo)
+	r.Get("/v1/capabilities", d.handleCapabilities)
+	r.Get("/v1/capabilities/params", d.handleCapabilitiesParams)
+	r.Get("/v1/nim/metadata", d.handleNIMMetadata)
+	r.Get("/v1/nim/metadata/{model_id:path}", d.handleNIMMetadataModel)
+	r.Get("/api/tags", d.handleAPITags)
+	r.Get("/props", d.handleProps)
+	r.Get("/v1/props", d.handleV1Props)
+	r.Post("/api/show", d.handleAPIShow)
 }
 
 // noopRegistryClient provides a no-op implementation for registry clients
@@ -414,7 +456,16 @@ func (d *Deps) handleMetricsModelsTimeseries(w *httpx.Writer, r *http.Request) {
 	hoursStr := r.URL.Query().Get("hours")
 	hours := 24
 	if hoursStr != "" {
-		fmt.Sscanf(hoursStr, "%d", &hours)
+		_, err := fmt.Sscanf(hoursStr, "%d", &hours)
+		if err != nil || hours <= 0 {
+			_ = writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+				"error": map[string]interface{}{
+					"message": "Invalid hours parameter",
+					"type":    "invalid_request_error",
+				},
+			})
+			return
+		}
 	}
 	data := d.metricsModelTimeseries(model, hours)
 	_ = writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -661,7 +712,7 @@ func (d *Deps) handleMetricsChartDaily(w *httpx.Writer, r *http.Request) {
 func (d *Deps) handleMetricsReset(w *httpx.Writer, r *http.Request) {
 	// Python returns only metrics reset result, not pool reset counts (NVIDIA-012 fix)
 	removed := d.metricsResetAll()
-	_ = d.Pool.ResetCounters() // Still call to reset pool counters, but don't include in response
+	d.Pool.ResetCounters() // Still call to reset pool counters, but don't include in response
 	_ = writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status": "ok",
 		"reset":  removed,
@@ -1127,7 +1178,10 @@ func (d *Deps) metricsSummary(window string) map[string]interface{} {
 		}
 	}
 	// JSON store fallback
-	sum := d.Metrics.JSON().Summary(window)
+	sum, err := d.Metrics.JSON().Summary(window)
+	if err != nil {
+		sum = metrics.Summary{}
+	}
 	return map[string]interface{}{
 		"window":             sum.Window,
 		"total_requests":     sum.TotalRequests,
