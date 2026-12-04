@@ -215,10 +215,10 @@ func echoApp() http.Handler { return HandlerFunc(echoHandler) }
 
 func TestC_AUTH_029_middleware_stack_order_per_wrapper(t *testing.T) {
 	join := func(s Stack) string { return strings.Join(s.Names(), ">") }
-	if got := join(NvidiaStack(NvidiaConfig{})); got != "recover>auth>latency>size>guard>cors" {
+	if got := join(NvidiaStack(NvidiaConfig{})); got != "recover>auth>latency>size>cors>guard" {
 		t.Errorf("nvidia order %s", got)
 	}
-	if got := join(OpenRouterStack(OpenRouterConfig{})); got != "recover>auth>size>guard>cors" {
+	if got := join(OpenRouterStack(OpenRouterConfig{})); got != "recover>auth>size>cors>guard" {
 		t.Errorf("openrouter order %s", got)
 	}
 	if got := join(NewNousRoutePolicy(NousConfig{}).Stack()); got != "recover>size>guard>cors>latency" {
@@ -227,7 +227,7 @@ func TestC_AUTH_029_middleware_stack_order_per_wrapper(t *testing.T) {
 	if got := join(NvidiaStack(NvidiaConfig{Tracker: NewTracker()})); !strings.HasPrefix(got, "tracker>recover>") {
 		t.Errorf("tracker is outermost: %s", got)
 	}
-	if strings.Join(NvidiaOrder, ">") != "auth>latency>size>guard>cors" || strings.Join(OpenRouterOrder, ">") != "auth>size>guard>cors" || strings.Join(NousOrder, ">") != "size>guard>cors>latency" {
+	if strings.Join(NvidiaOrder, ">") != "auth>latency>size>cors>guard" || strings.Join(OpenRouterOrder, ">") != "auth>size>cors>guard" || strings.Join(NousOrder, ">") != "size>guard>cors>latency" {
 		t.Error("order data")
 	}
 	oversized := `{"x":"` + strings.Repeat("y", 1100) + `"}`
@@ -256,7 +256,7 @@ func TestC_AUTH_029_middleware_stack_order_per_wrapper(t *testing.T) {
 			t.Errorf("%s authorised oversize: %d cors=%v headers=%v", name, r.Status, hasCORS(r), r.Header)
 		}
 		r = serve(h, "POST", "/v1/chat/completions", good, []byte(`[1,2]`), loopback)
-		if r.Status != 400 || hasCORS(r) || r.Header.Get("X-Request-Id") == "" {
+		if r.Status != 400 || !hasCORS(r) || r.Header.Get("X-Request-Id") == "" {
 			t.Errorf("%s authorised array body: %d cors=%v headers=%v", name, r.Status, hasCORS(r), r.Header)
 		}
 		r = serve(h, "OPTIONS", "/v1/chat/completions", cross("Access-Control-Request-Method", "POST"), nil, loopback)

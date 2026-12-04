@@ -81,7 +81,7 @@ if [ "$SKIP_DEPS" = false ]; then
   # For Go, dependencies are handled at build time via 'go mod download'
   # Run go mod download to fetch dependencies (parity with Python's pip install transaction)
   log "Downloading Go module dependencies..."
-  (cd "${PROJECT_DIR}" && GOCACHE=$TMPDIR/gocache go mod download) || fail "go mod download failed"
+  (cd "${PROJECT_DIR}" && GOCACHE=${TMPDIR:-/tmp}/gocache go mod download) || fail "go mod download failed"
   log "Go module dependencies downloaded"
 fi
 

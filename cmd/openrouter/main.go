@@ -123,7 +123,7 @@ func buildHandler(ctx context.Context, rt *app.Runtime) (http.Handler, []app.Tas
 		logger.Errorf("Failed to parse pool settings: %v", err)
 		return nil, nil, err
 	}
-	keys := keypool.ScanOpenRouterKeys(envView)
+	keys, _ := keypool.Scan(envView.Map(), keypool.OpenRouterBoot)
 	pool := keypool.NewOpenRouter(poolCfg, poolSettings, keys)
 
 	// Initialize metrics

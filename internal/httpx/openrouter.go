@@ -79,8 +79,8 @@ func OpenRouterStack(cfg OpenRouterConfig) Stack {
 		Layer{LayerRecover, Recover(cfg.Recover)},
 		Layer{LayerAuth, func(next http.Handler) http.Handler { return auth(next, meta(next)) }},
 		Layer{LayerSize, SizeLimiter(max)},
-		Layer{LayerGuard, JSONBodyGuard(GuardOptions{Log: cfg.Log})},
 		Layer{LayerCORS, CORS(OpenRouterCORS(cfg.Settings.Origins))},
+		Layer{LayerGuard, JSONBodyGuard(GuardOptions{Log: cfg.Log})},
 	)
 }
 

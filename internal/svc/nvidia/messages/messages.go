@@ -214,18 +214,28 @@ func (h *Handler) Messages(w *httpx.Writer, req *http.Request) {
 	}
 
 	// Apply default reasoning (Python: apply_default_reasoning at line 3967)
-	messages.ApplyDefaultReasoning(oaiObj, modelID)
+	autoReasoning := false
+	disablePatterns := []string{"moonshotai/kimi-k2.6", "kimi-k2.6"}
+	if h.deps.Env != nil {
+		autoReasoning = messages.EnvTruthy(h.deps.Env("WRAPPER_AUTO_REASONING"), "0")
+		disablePatterns = messages.CsvPatterns(h.deps.Env("DISABLE_REASONING_INJECTION_PATTERNS"), "moonshotai/kimi-k2.6,kimi-k2.6")
+	}
+	messages.ApplyDefaultReasoning(oaiObj, modelID, autoReasoning, disablePatterns)
 
 	// Translate thinking/output_config to NIM controls (Python: translate_thinking_to_nim at line 3971)
 	thinkingRaw, _ := obj.Get("thinking")
 	outputConfigRaw, _ := obj.Get("output_config")
-	if err := messages.TranslateThinkingToNim(oaiObj, modelID, thinkingRaw, outputConfigRaw); err != nil {
+	if err := messages.TranslateThinkingToNim(oaiObj, modelID, thinkingRaw, outputConfigRaw, disablePatterns); err != nil {
 		h.writeError(w, 400, fmt.Sprintf(`{"error":{"message":"%s","type":"invalid_request_error"}}`, err.Error()))
 		return
 	}
 
 	// Clamp max_tokens for model (Python: clamp_max_tokens_for_model at line 3975)
-	messages.ClampMaxTokensForModel(oaiObj, modelID)
+	maxTokensCaps := make(map[string]int)
+	if h.deps.Env != nil {
+		maxTokensCaps = messages.ParseModelMaxTokensCaps(h.deps.Env("MODEL_MAX_TOKENS_CAPS"))
+	}
+	messages.ClampMaxTokensForModel(oaiObj, modelID, maxTokensCaps)
 
 	// Re-marshal the modified body
 	translatedBody = oaiObj.Bytes()
@@ -275,7 +285,8 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 	var systemTexts []string
 
 	if sysRaw, ok := obj.Get("system"); ok && sysRaw != nil {
-		if sysStr, err := jsonedit.ParseStringOrArray(sysRaw); err == nil && sysStr != "" {
+		var sysStr string
+		if err := json.Unmarshal(sysRaw, &sysStr); err == nil && sysStr != "" {
 			systemTexts = append(systemTexts, sysStr)
 		}
 	}
@@ -304,7 +315,8 @@ func TranslateAnthropicToOpenAI(obj *jsonedit.Obj, modelID string) ([]byte, erro
 		if role == "system" || role == "developer" {
 			contentRaw, _ := mObj.Get("content")
 			if contentRaw != nil {
-				if contentStr, err := jsonedit.ParseStringOrArray(contentRaw); err == nil && contentStr != "" {
+				var contentStr string
+				if err := json.Unmarshal(contentRaw, &contentStr); err == nil && contentStr != "" {
 					systemTexts = append(systemTexts, contentStr)
 				}
 			}
@@ -745,6 +757,9 @@ func extractOpenAIError(body []byte) string {
 	}
 	return ""
 }
+
+// dummy function to force parse
+func _dummy() {}
 
 // CountTokens handles POST /v1/messages/count_tokens.
 // Python only validates JSON parsing, then calls estimate_input_tokens on any dict.

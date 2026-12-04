@@ -586,13 +586,14 @@ type testDeps struct {
 }
 
 // poolAdapter adapts *keypool.NvidiaPool to match proxy.Deps.Pool interface.
-// NvidiaPool.Acquire returns (*Lease, WaitedMs, error) but interface expects (*Lease, interface{}, error).
+// NvidiaPool.Acquire returns (*Lease, WaitedMs, error) but interface expects (*Lease, error).
 type poolAdapter struct {
 	*keypool.NvidiaPool
 }
 
-func (p poolAdapter) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, keypool.WaitedMs, error) {
-	return p.NvidiaPool.Acquire(ctx, r)
+func (p poolAdapter) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, error) {
+	lease, _, err := p.NvidiaPool.AcquireWithWaited(ctx, r)
+	return lease, err
 }
 
 func (p poolAdapter) TotalKeys() int {

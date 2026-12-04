@@ -334,13 +334,14 @@ func Mount(r *httpx.Router, d *proxy.Deps) {
 	// This matches Python's module-level evaluation of _catalog_free_only().
 	_ = catalogFreeOnly(env)
 
-	// For NOUS provider (NOUS-052): only mount catalog routes when catalog repo is found
-	// When catalog repo is absent, don't mount routes so catch-all 404 applies.
+	// For NOUS provider (NOUS-052): always mount health endpoint; full catalog routes only when catalog repo found
 	// For NVIDIA: same behavior as NOUS for MCP routes (Python doesn't mount MCP when catalog unavailable).
 	// For OpenRouter: always mount catalog routes.
 	if provider == "nous" || provider == "nvidia" {
+		// Always mount health endpoint for NOUS/NVIDIA
+		mountHealthEndpoint(r, d, backend, provider)
 		if catalogRepo != "" {
-			mountCatalogRoutes(r, d, backend, provider)
+			mountCatalogRoutesFull(r, d, backend, provider)
 		}
 		// MCP routes for NOUS/NVIDIA: only mount when catalog repo found
 		if catalogRepo != "" {
@@ -601,6 +602,197 @@ func parseBoolParam(s, paramName string) (bool, error) {
 		return false, nil
 	}
 	return false, fmt.Errorf("invalid boolean value for %s: %s", paramName, s)
+}
+
+// mountHealthEndpoint mounts only the /catalog/health endpoint for NOUS/NVIDIA
+func mountHealthEndpoint(r *httpx.Router, d *proxy.Deps, backend CatalogBackend, provider string) {
+	// /catalog/health
+	r.Get("/catalog/health", func(w *httpx.Writer, req *http.Request) {
+		if backend == nil {
+			// Provider-specific response when backend not available
+			if provider == "openrouter" {
+				// Python OpenRouter: {"ok": false, "catalog": "not_available"}
+				writeJSON(w, http.StatusOK, map[string]interface{}{
+					"ok":      false,
+					"catalog": "not_available",
+				})
+			} else {
+				// Python catalog_integration.py (NOUS/NVIDIA): {"ok": false, "reason": "not_loaded"}
+				writeJSON(w, http.StatusOK, map[string]interface{}{
+					"ok":     false,
+					"reason": "not_loaded",
+				})
+			}
+			return
+		}
+		ok, dbPresent := backend.Health()
+		if !ok {
+			if provider == "openrouter" {
+				writeJSON(w, http.StatusOK, map[string]interface{}{
+					"ok":      false,
+					"catalog": "not_available",
+				})
+			} else {
+				writeJSON(w, http.StatusOK, map[string]interface{}{
+					"ok":     false,
+					"reason": "not_loaded",
+				})
+			}
+			return
+		}
+		// Provider-specific response when backend available
+		if provider == "openrouter" {
+			// Python OpenRouter: {"ok": <bool>, "catalog": "available"|"db_missing"}
+			writeJSON(w, http.StatusOK, map[string]interface{}{
+				"ok":      dbPresent,
+				"catalog": map[bool]string{true: "available", false: "db_missing"}[dbPresent],
+			})
+		} else {
+			// Python catalog_integration.py: {"ok": <bool>, "db": "present"|"missing"}
+			writeJSON(w, http.StatusOK, map[string]interface{}{
+				"ok": dbPresent,
+				"db": map[bool]string{true: "present", false: "missing"}[dbPresent],
+			})
+		}
+	})
+}
+
+// mountCatalogRoutesFull mounts the full catalog routes (stats, providers, models, model) for NOUS/NVIDIA when catalog repo is found
+func mountCatalogRoutesFull(r *httpx.Router, d *proxy.Deps, backend CatalogBackend, provider string) {
+	// /catalog/stats
+	r.Get("/catalog/stats", func(w *httpx.Writer, req *http.Request) {
+		if backend == nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		stats, err := backend.Stats()
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		writeJSON(w, http.StatusOK, stats)
+	})
+
+	// /catalog/providers
+	r.Get("/catalog/providers", func(w *httpx.Writer, req *http.Request) {
+		if backend == nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		providers, err := backend.Providers()
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"providers": providers})
+	})
+
+	// /catalog/models
+	r.Get("/catalog/models", func(w *httpx.Writer, req *http.Request) {
+		if backend == nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		q := req.URL.Query()
+
+		// Validate query parameters (FastAPI behavior: 422 for invalid types)
+		limit, err := parseLimitParam(q.Get("limit"))
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]interface{}{
+				"detail": []map[string]string{{"msg": "Input should be a valid integer", "type": "type_error.integer"}},
+			})
+			return
+		}
+
+		workingOnly, err := parseBoolParam(q.Get("working_only"), "working_only")
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]interface{}{
+				"detail": []map[string]string{{"msg": "Input should be a valid boolean", "type": "type_error.bool"}},
+			})
+			return
+		}
+
+		freeOnly, err := parseBoolParam(q.Get("free_only"), "free_only")
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]interface{}{
+				"detail": []map[string]string{{"msg": "Input should be a valid boolean", "type": "type_error.bool"}},
+			})
+			return
+		}
+
+		query := q.Get("q")
+		modality := q.Get("modality")
+		tier := q.Get("tier")
+		publisher := q.Get("publisher")
+
+		count, models, err := backend.Models(query, modality, tier, workingOnly, freeOnly, publisher, limit)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"count":  count,
+			"models": models,
+		})
+	})
+
+	// /catalog/model
+	r.Get("/catalog/model", func(w *httpx.Writer, req *http.Request) {
+		id := req.URL.Query().Get("id")
+		if id == "" {
+			// Python OpenRouter returns exactly: {"error": "Missing 'id' parameter (use catalog_id format: publisher/slug)"}
+			// Python catalog_integration.py returns: {"error": "Missing 'id' parameter"}
+			// Check for missing id BEFORE checking backend (matches Python behavior)
+			var errMsg string
+			if provider == "openrouter" {
+				errMsg = "Missing 'id' parameter (use catalog_id format: publisher/slug)"
+			} else {
+				errMsg = "Missing 'id' parameter"
+			}
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": errMsg,
+			})
+			return
+		}
+		if backend == nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		model, err := backend.Model(id)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		if model == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Model not found"})
+			return
+		}
+		writeJSON(w, http.StatusOK, model)
+	})
+
+	// /catalog/provider-models
+	r.Get("/catalog/provider-models", func(w *httpx.Writer, req *http.Request) {
+		providerParam := req.URL.Query().Get("provider")
+		if providerParam == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Missing 'provider' parameter"})
+			return
+		}
+		if backend == nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		// ProviderModels requires (provider, query, freeOnly, limit)
+		// This endpoint only filters by provider, so pass defaults for others
+		count, models, err := backend.ProviderModels(providerParam, "", false, 1000)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]string{"error": "Catalog not available"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"count":  count,
+			"models": models,
+		})
+	})
 }
 
 func mountMCPRoutes(r *httpx.Router, d *proxy.Deps, backend CatalogBackend, provider string) {

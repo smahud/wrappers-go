@@ -1,9 +1,11 @@
 package main
+
 import (
 	"fmt"
-	"os"
 	"github.com/smahud/wrappers-go/internal/envfile"
+	"os"
 )
+
 func main() {
 	environ := os.Environ()
 	spec := envfile.BootSpec{

@@ -30,7 +30,7 @@ type Deps struct {
 	Store   *respstore.Store
 	Metrics *metrics.Recorder
 	Pool    interface {
-		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, keypool.WaitedMs, error)
+		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, error)
 		TotalKeys() int
 		AvailableKeys() int
 		Stats() []keypool.KeyStats
@@ -133,7 +133,7 @@ type handlers struct {
 	store   *respstore.Store
 	metrics *metrics.Recorder
 	pool    interface {
-		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, keypool.WaitedMs, error)
+		Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, error)
 		TotalKeys() int
 		AvailableKeys() int
 		Stats() []keypool.KeyStats
@@ -571,17 +571,14 @@ func (h *handlers) countTokens(w *httpx.Writer, r *http.Request) {
 
 // listModels handles GET /v1/models.
 func (h *handlers) listModels(w *httpx.Writer, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"object":"list","data":[],"free_only":%v,"free_policy":"provider_free_suffix_only"}`, h.settings.FreeOnlyEnabled)
+	body := fmt.Sprintf(`{"object":"list","data":[],"free_only":%v,"free_policy":"provider_free_suffix_only"}`, h.settings.FreeOnlyEnabled)
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(body), nil)
 }
 
 // getModelDetail handles GET /v1/models/{model_id}.
 func (h *handlers) getModelDetail(w *httpx.Writer, r *http.Request) {
 	_ = httpx.Param(r, "model_id")
-	w.WriteHeader(http.StatusNotFound)
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"error":{"type":"invalid_request_error","message":"Model is absent from the cached provider catalog"}}`)
+	_ = httpx.WriteJSON(w, http.StatusNotFound, []byte(`{"error":{"type":"invalid_request_error","message":"Model is absent from the cached provider catalog"}}`), nil)
 }
 
 // getModelEndpoints handles GET /v1/models/{model_id}/endpoints.
@@ -608,16 +605,12 @@ func (h *handlers) getModelEndpoints(w *httpx.Writer, r *http.Request) {
 
 // apiTags handles GET /api/tags (Ollama-compatible).
 func (h *handlers) apiTags(w *httpx.Writer, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprint(w, `{"models":[]}`)
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(`{"models":[]}`), nil)
 }
 
 // capabilities handles GET /v1/capabilities.
 func (h *handlers) capabilities(w *httpx.Writer, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprint(w, `{"object":"list","models":[],"summary":{"total":0}}`)
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(`{"object":"list","models":[],"summary":{"total":0}}`), nil)
 }
 
 // health handles GET /health.
@@ -685,9 +678,7 @@ func (h *handlers) health(w *httpx.Writer, r *http.Request) {
 		"keys_status":    keysStatus,
 	}
 	b, _ := json.Marshal(resp)
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	w.Write(b)
+	_ = httpx.WriteJSON(w, http.StatusOK, b, nil)
 }
 
 // ready handles GET /ready.
@@ -713,9 +704,8 @@ func (h *handlers) ready(w *httpx.Writer, r *http.Request) {
 		}
 	}
 
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"ready":%v,"keys_loaded":%d,"catalog_ready":%v,"catalog_state":"%s","free_only":%v,"free_policy":"provider_free_suffix_only"}`, ready, h.pool.TotalKeys(), catalogReady, catalogState, h.settings.FreeOnlyEnabled)
+	body := fmt.Sprintf(`{"ready":%v,"keys_loaded":%d,"catalog_ready":%v,"catalog_state":"%s","free_only":%v,"free_policy":"provider_free_suffix_only"}`, ready, h.pool.TotalKeys(), catalogReady, catalogState, h.settings.FreeOnlyEnabled)
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(body), nil)
 }
 
 // promMetrics handles GET /metrics and /metrics/prom.
@@ -743,17 +733,15 @@ func (h *handlers) promMetrics(w *httpx.Writer, r *http.Request) {
 	req, tokensIn, tokensOut, errs := jsonStore.Counters()
 
 	// Render using the shared promtext functions
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", metrics.ContentTypeOpenRouterProm)
-	w.Write([]byte(metrics.OpenRouterPoolText(poolGauges) + "\n" + metrics.OpenRouterRequestText(req, tokensIn+tokensOut, errs)))
+	body := metrics.OpenRouterPoolText(poolGauges) + "\n" + metrics.OpenRouterRequestText(req, tokensIn+tokensOut, errs)
+	_ = httpx.WritePlain(w, http.StatusOK, body, nil)
 }
 
 // metricsModels handles GET /metrics/models.
 func (h *handlers) metricsModels(w *httpx.Writer, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
 	jsonStore := h.metrics.JSON()
-	fmt.Fprintf(w, `{"models":%s,"provider":"openrouter"}`, toJSON(jsonStore.PerModelSummary()))
+	body := fmt.Sprintf(`{"models":%s,"provider":"openrouter"}`, toJSON(jsonStore.PerModelSummary()))
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(body), nil)
 }
 
 // metricsKeys handles GET /metrics/keys.
@@ -762,10 +750,9 @@ func (h *handlers) metricsKeys(w *httpx.Writer, r *http.Request) {
 	if window == "" {
 		window = "24h"
 	}
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
 	jsonStore := h.metrics.JSON()
-	fmt.Fprintf(w, `{"window":"%s","keys":%s,"provider":"openrouter"}`, window, toJSON(jsonStore.PerKeySummary()))
+	body := fmt.Sprintf(`{"window":"%s","keys":%s,"provider":"openrouter"}`, window, toJSON(jsonStore.PerKeySummary()))
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(body), nil)
 }
 
 // metricsActivity handles GET /metrics/activity.
@@ -789,9 +776,8 @@ func (h *handlers) metricsActivity(w *httpx.Writer, r *http.Request) {
 	}
 	jsonStore := h.metrics.JSON()
 	rows := jsonStore.RecentActivity(limit, offset)
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"limit":%d,"offset":%d,"count":%d,"rows":%s,"provider":"openrouter"}`, limit, offset, len(rows), toJSON(rows))
+	body := fmt.Sprintf(`{"limit":%d,"offset":%d,"count":%d,"rows":%s,"provider":"openrouter"}`, limit, offset, len(rows), toJSON(rows))
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(body), nil)
 }
 
 // metricsChartHourly handles GET /metrics/chart/hourly.
@@ -806,10 +792,9 @@ func (h *handlers) metricsChartHourly(w *httpx.Writer, r *http.Request) {
 			hours = 168
 		}
 	}
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
 	jsonStore := h.metrics.JSON()
-	fmt.Fprintf(w, `{"hours":%d,"data":%s,"provider":"openrouter"}`, hours, toJSON(jsonStore.HourlyChart(hours)))
+	body := fmt.Sprintf(`{"hours":%d,"data":%s,"provider":"openrouter"}`, hours, toJSON(jsonStore.HourlyChart(hours)))
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(body), nil)
 }
 
 // stats handles GET /stats.
@@ -859,16 +844,13 @@ func (h *handlers) stats(w *httpx.Writer, r *http.Request) {
 		"free_only":          h.settings.FreeOnlyEnabled,
 	}
 
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(toJSON(summaryMap)))
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(toJSON(summaryMap)), nil)
 }
 
 // version handles GET /version.
 func (h *handlers) version(w *httpx.Writer, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"app":"wrapper-openrouter","version":"%s","git_commit":"%s","git_dirty":%v,"upstream":"OpenRouter","source_root":"%s"}`, h.versionStr, h.gitCommit, h.gitDirty, h.sourceRoot)
+	body := fmt.Sprintf(`{"app":"wrapper-openrouter","version":"%s","git_commit":"%s","git_dirty":%v,"upstream":"OpenRouter","source_root":"%s"}`, h.versionStr, h.gitCommit, h.gitDirty, h.sourceRoot)
+	_ = httpx.WriteJSON(w, http.StatusOK, []byte(body), nil)
 }
 
 // dashboard handles GET /dashboard (410).
@@ -908,10 +890,12 @@ func (h *handlers) proxyStreamOrJSON(w *httpx.Writer, r *http.Request, req *prox
 func (h *handlers) writeResult(w *httpx.Writer, result *proxy.Result) {
 	defer result.Close()
 	if result.Body == nil {
-		w.WriteHeader(result.Status)
 		for k, v := range result.Header {
-			w.Header()[k] = v
+			for _, vv := range v {
+				w.Header().Add(k, vv)
+			}
 		}
+		_ = w.Fail(result.Status, result.Header, nil)
 		return
 	}
 
@@ -922,22 +906,22 @@ func (h *handlers) writeResult(w *httpx.Writer, result *proxy.Result) {
 		return
 	}
 
-	w.WriteHeader(result.Status)
 	for k, v := range result.Header {
-		w.Header()[k] = v
+		for _, vv := range v {
+			w.Header().Add(k, vv)
+		}
 	}
-	w.Write(body)
+	_ = w.Fail(result.Status, result.Header, body)
 }
 
 // writeReply writes an error reply.
 func (h *handlers) writeReply(w *httpx.Writer, reply *proxy.Reply) {
-	w.WriteHeader(reply.Status)
 	for k, v := range reply.Header {
-		w.Header()[k] = v
+		for _, vv := range v {
+			w.Header().Add(k, vv)
+		}
 	}
-	if len(reply.Body) > 0 {
-		w.Write(reply.Body)
-	}
+	_ = w.Fail(reply.Status, reply.Header, reply.Body)
 }
 
 // toJSON marshals a value to JSON string.

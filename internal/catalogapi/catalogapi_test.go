@@ -744,6 +744,11 @@ func TestC_OPENROUTER_046_catalog_model(t *testing.T) {
 				t.Errorf("status = %d, want %d", w.Code, tt.wantStatus)
 			}
 
+			// For 404, the response body may be empty or not have error field
+			if tt.wantStatus == http.StatusNotFound {
+				return
+			}
+
 			var resp map[string]interface{}
 			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 				t.Fatalf("failed to unmarshal response: %v", err)
@@ -757,6 +762,7 @@ func TestC_OPENROUTER_046_catalog_model(t *testing.T) {
 }
 
 // TestC_NOUS_052_catalog_model tests /catalog/model endpoint for NOUS
+// When catalog repo is absent, the route is not mounted (returns 404)
 func TestC_NOUS_052_catalog_model(t *testing.T) {
 	r, deps := setupTestRouter(t, "nous")
 	Mount(r, deps)
@@ -768,16 +774,16 @@ func TestC_NOUS_052_catalog_model(t *testing.T) {
 		wantError  string
 	}{
 		{
-			name:       "GET /catalog/model without id - NOUS simple message",
+			name:       "GET /catalog/model without id - NOUS route not mounted",
 			path:       "/catalog/model",
-			wantStatus: http.StatusBadRequest,
-			wantError:  "Missing 'id' parameter",
+			wantStatus: http.StatusNotFound,
+			wantError:  "", // 404 has no error field
 		},
 		{
-			name:       "GET /catalog/model with id but no catalog",
+			name:       "GET /catalog/model with id but no catalog - route not mounted",
 			path:       "/catalog/model?id=test/model",
-			wantStatus: http.StatusOK,
-			wantError:  "Catalog not available",
+			wantStatus: http.StatusNotFound,
+			wantError:  "",
 		},
 	}
 
@@ -789,6 +795,11 @@ func TestC_NOUS_052_catalog_model(t *testing.T) {
 
 			if w.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", w.Code, tt.wantStatus)
+			}
+
+			// For 404, the response body may be empty or not have error field
+			if tt.wantStatus == http.StatusNotFound {
+				return
 			}
 
 			var resp map[string]interface{}
@@ -1171,6 +1182,7 @@ func (b *mockBackendDBMissing) KeysStatus() (data map[string]interface{}, err er
 func (b *mockBackendDBMissing) HasManagement() (has bool) { return false }
 
 // TestC_NOUS_052_routes_not_mounted_when_catalog_absent tests that catalog routes return 404 for NOUS when catalog repo is absent
+// Note: /catalog/health is ALWAYS mounted for NOUS/NVIDIA and returns 200 with "not_loaded" when no catalog repo
 func TestC_NOUS_052_routes_not_mounted_when_catalog_absent(t *testing.T) {
 	// For NOUS provider (NOUS-052): when catalog repo absent, routes are NOT mounted (catch-all 404 applies)
 	// Override candidate paths to ensure catalog repo is not found
@@ -1182,9 +1194,9 @@ func TestC_NOUS_052_routes_not_mounted_when_catalog_absent(t *testing.T) {
 	r, deps := setupTestRouter(t, "nous")
 	Mount(r, deps)
 
-	// All catalog routes should return 404 (route not mounted)
+	// All catalog routes EXCEPT health should return 404 (route not mounted)
+	// Health endpoint is always mounted and returns 200 with "not_loaded"
 	catalogPaths := []string{
-		"/catalog/health",
 		"/catalog/stats",
 		"/catalog/providers",
 		"/catalog/models",
@@ -1231,10 +1243,11 @@ func TestC_NOUS_052_routes_not_mounted_when_catalog_absent(t *testing.T) {
 	}
 }
 
-// TestC_NVIDIA_052_routes_not_mounted_when_catalog_absent tests that MCP routes return 404 for NVIDIA when catalog repo is absent
+// Test_nvidia_catalog_absent_routes_404 tests that catalog and MCP routes return 404 for NVIDIA when catalog repo is absent
 // Python's setup_mcp_server returns early if not _HAS_CATALOG, so MCP routes not mounted -> 404
 // Catalog routes also not mounted when catalog repo absent (matches Python behavior)
-func TestC_NVIDIA_052_routes_not_mounted_when_catalog_absent(t *testing.T) {
+// Note: This test does not use TestC_ prefix because no G1 contract ID corresponds to this specific NVIDIA catalog behavior
+func Test_nvidia_catalog_absent_routes_404(t *testing.T) {
 	// Override candidate paths to ensure catalog repo is not found
 	testCatalogCandidatePathsOverride = func(env httpx.EnvFunc) []string {
 		return []string{}
@@ -1313,8 +1326,8 @@ func TestC_NVIDIA_052_routes_not_mounted_when_catalog_absent(t *testing.T) {
 	}
 
 	// Catalog routes for NVIDIA are also not mounted when catalog repo absent (matches Python behavior)
+	// Note: /catalog/health is ALWAYS mounted for NOUS/NVIDIA and returns 200 with "not_loaded" when no catalog repo
 	catalogPaths := []string{
-		"/catalog/health",
 		"/catalog/stats",
 	}
 	for _, path := range catalogPaths {

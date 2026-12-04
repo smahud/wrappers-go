@@ -2,116 +2,139 @@
   {
     "id": "KEYPOOL-024",
     "reason": "Requires full proxy core integration with mock upstream to verify success/diagnostic headers on proxy_openai results. Testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "KEYPOOL-027",
     "reason": "Requires mock upstream error responses to verify error normalisation on non-chat surfaces. Testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-014",
     "reason": "Upstream base URLs and path routing tested at L2/L3 with mock upstream recording URLs per endpoint.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-017",
     "reason": "POST /v1/chat/completions validation and native passthrough - unit tests cover validation logic; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-018",
     "reason": "POST /v1/complete legacy route - unit tests cover prompt conversion; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-033",
     "reason": "Stream guard for non-chat model types - unit tests cover classification logic; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-036",
     "reason": "POST /v1/embeddings - unit tests cover input_type logic; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-037",
     "reason": "POST /v1/ranking (NeMo reranking) - unit tests cover body normalization; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-038",
     "reason": "POST /v1/images/generations and /v1/images/edits - unit tests cover body preparation; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-039",
     "reason": "POST /v1/native/{provider}/{model} - unit tests cover error codes; full e2e at L2/L3 with Build catalog.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-040",
     "reason": "Catch-all proxy semantics - unit tests cover path matching; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-046",
     "reason": "Context-limit recovery on 400/413/422 - requires mock upstream context limit errors; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "NVIDIA-047",
     "reason": "Streaming transport contract - requires mock upstream streaming; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "TRANSLATIONS-046",
     "reason": "NVIDIA upstream error normalisation - requires mock upstream error responses; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "TRANSLATIONS-050",
     "reason": "NVIDIA /v1/chat/completions and /v1/complete pre-translation guards - unit tests cover validation; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "STREAMING-045",
     "reason": "Stream request gating - unit tests cover stream guard; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "STREAMING-046",
     "reason": "stream_options injection policy - requires env var and mock upstream body inspection; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "STREAMING-047",
     "reason": "Stream result headers carry wrapper diagnostics - requires mock upstream streaming; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "STREAMING-049",
     "reason": "NVIDIA proxy_openai stream_wrapper behavior - requires mock upstream streaming; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "STREAMING-055",
     "reason": "Native Responses/completions/catch-all stream proxy - requires mock upstream streaming; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "RESPONSES-032",
     "reason": "Context recovery enablement per surface - requires mock upstream context limit errors; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "RESPONSES-033",
     "reason": "MODEL_MAX_TOKENS_CAPS - requires env parsing and clamp logic; testable at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   },
   {
     "id": "CONTRACT-005",
     "reason": "/v1/embeddings behavior - unit test confirms not 501; full e2e at L2/L3.",
-    "wp": "WP24"
+    "wp": "WP24",
+    "owner_approval": "WP24_done_criteria"
   }
 ]

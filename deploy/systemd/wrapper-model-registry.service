@@ -1,22 +1,23 @@
 [Unit]
-Description=wrapper model intelligence registry (port 9200)
+Description=Wrappers-Go Model Registry (port 9200)
 After=network-online.target
 Wants=network-online.target
+PartOf=wrappers-go.target
 
 [Service]
 Type=simple
 WorkingDirectory=/opt/wrappers-go
 Environment=PYTHONPATH=/opt/wrappers-go
-Environment=LOG_FILE=/opt/wrappers-go/model-registry/registry.log
 EnvironmentFile=-/opt/wrappers-go/model-registry/.env
-Environment=MODEL_REGISTRY_DB=/opt/wrappers-go/model-registry/registry-state.db
+Environment=LOG_FILE=/opt/wrappers-go/model-registry/registry.log
+Environment=MODEL_REGISTRY_DB=/opt/wrappers-go/data/model-registry/registry-state.db
 ExecStartPre=/bin/bash -c 'mkdir -p /opt/wrappers-go/runtime && git -C /opt/wrappers-go rev-parse HEAD > /opt/wrappers-go/runtime/model-registry.commit 2>/dev/null || true'
 ExecStart=/opt/wrappers-go/bin/model-registry
 Restart=always
 RestartSec=3
 TimeoutStopSec=120
-StandardOutput=append:/opt/wrappers-go/model-registry/registry.log
-StandardError=append:/opt/wrappers-go/model-registry/registry.log
+StandardOutput=append:/opt/wrappers-go/logs/model-registry.log
+StandardError=append:/opt/wrappers-go/logs/model-registry.log
 
 [Install]
-WantedBy=default.target
+WantedBy=wrappers-go.target

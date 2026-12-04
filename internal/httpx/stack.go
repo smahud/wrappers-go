@@ -58,11 +58,11 @@ const (
 // always sit outside of these.
 var (
 	// NvidiaOrder: the auth middleware (which also rate limits) is outermost, then latency / X-Request-ID, the
-	// size limiter, the JSON guard and CORS.
-	NvidiaOrder = []string{LayerAuth, LayerLatency, LayerSize, LayerGuard, LayerCORS}
-	// OpenRouterOrder: auth + rate limit, size limiter, JSON guard, CORS; request id and latency headers are
+	// size limiter, then CORS, then JSON guard.
+	NvidiaOrder = []string{LayerAuth, LayerLatency, LayerSize, LayerCORS, LayerGuard}
+	// OpenRouterOrder: auth + rate limit, size limiter, CORS, JSON guard; request id and latency headers are
 	// added by the auth middleware after it passed the request on.
-	OpenRouterOrder = []string{LayerAuth, LayerSize, LayerGuard, LayerCORS}
+	OpenRouterOrder = []string{LayerAuth, LayerSize, LayerCORS, LayerGuard}
 	// NousOrder: size limiter, JSON guard, CORS, latency / X-Request-ID; authentication and rate limiting
 	// are per route (NousRoutePolicy), so 413 and 400 precede 401.
 	NousOrder = []string{LayerSize, LayerGuard, LayerCORS, LayerLatency}

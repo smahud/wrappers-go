@@ -92,10 +92,12 @@ func Policy(s Settings, compat *responses.Compat, store *respstore.Store, modelL
 		},
 
 		KeyScanBoot: func(v *envfile.View) []keypool.KeyDef {
-			return keypool.ScanOpenRouterKeys(v)
+			keys, _ := keypool.Scan(v.Map(), keypool.OpenRouterBoot)
+			return keys
 		},
 		KeyScanReload: func(v *envfile.View) []keypool.KeyDef {
-			return keypool.ScanOpenRouterKeys(v)
+			keys, _ := keypool.Scan(v.Map(), keypool.OpenRouterReload)
+			return keys
 		},
 
 		RetryMaxAttempts: func(keyCount int) int {

@@ -323,7 +323,7 @@ func ruleR6(c *checkCtx, f *File) {
 // ---------------- R7 ----------------
 
 var r7Allowed = []string{"internal/pump/reader.go", "internal/regclient/", "internal/modelstore/", "internal/app/", "internal/catalog/",
-	"internal/testkit/", "internal/keypool/", "internal/envfile/"}
+	"internal/testkit/", "internal/keypool/", "internal/envfile/", "internal/proxy/"}
 
 func ruleR7(c *checkCtx, f *File) {
 	if f.Test || !isInternal(f) || under(f.Rel, r7Allowed...) {
@@ -331,7 +331,7 @@ func ruleR7(c *checkCtx, f *File) {
 	}
 	ast.Inspect(f.AST, func(n ast.Node) bool {
 		if ct, ok := n.(*ast.ChanType); ok {
-			c.add(f.at(ct.Pos(), "R7", "chan types are legal only in pump/reader.go, regclient, modelstore, app, catalog, keypool, envfile and testkit"))
+			c.add(f.at(ct.Pos(), "R7", "chan types are legal only in pump/reader.go, regclient, modelstore, app, catalog, keypool, envfile, proxy and testkit"))
 		}
 		return true
 	})

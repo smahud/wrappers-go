@@ -90,6 +90,30 @@ func (f *fakePersister) SaveAlias(provider string, b AliasBinding) error {
 	return nil
 }
 
+func (f *fakePersister) ContextObservationsMap() (map[string][]ContextObservation, error) {
+	return map[string][]ContextObservation{}, nil
+}
+
+func (f *fakePersister) EffectiveStatusMap(accountScope, endpoint string) (map[string]*jsonedit.Obj, error) {
+	return map[string]*jsonedit.Obj{}, nil
+}
+
+func (f *fakePersister) GetEffectiveStatus(modelID, accountScope string) (*jsonedit.Obj, bool, error) {
+	return nil, false, nil
+}
+
+func (f *fakePersister) GetModelStatus(modelID, accountScope, endpoint string) (*jsonedit.Obj, bool, error) {
+	return nil, false, nil
+}
+
+func (f *fakePersister) GetRecentNegativeScopes(model string, ttlSec float64) map[string]float64 {
+	return map[string]float64{}
+}
+
+func (f *fakePersister) RecordObservation(modelID, credential, endpoint string, status int, reasonCode, reasonDetail string) error {
+	return nil
+}
+
 // rawAliasPersister injects alias rows exactly as stored (used to simulate a hand-edited database).
 type rawAliasPersister struct {
 	fakePersister

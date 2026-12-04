@@ -4,7 +4,6 @@ package messages
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/smahud/wrappers-go/internal/jsonedit"
@@ -73,22 +72,8 @@ func findReasoningConfig(modelID string) *ReasoningConfig {
 	return best
 }
 
-// isReasoningInjectionDisabled matches Python's _is_reasoning_injection_disabled (main.py:1809-1817).
-func isReasoningInjectionDisabled(modelID string) bool {
-	m := strings.ToLower(modelID)
-	// CSV patterns from env or default
-	patterns := csvPatterns("DISABLE_REASONING_INJECTION_PATTERNS", "moonshotai/kimi-k2.6,kimi-k2.6")
-	for _, pat := range patterns {
-		if strings.Contains(m, strings.ToLower(pat)) {
-			return true
-		}
-	}
-	return false
-}
-
-// csvPatterns parses a comma-separated list from environment variable.
-func csvPatterns(envVar, defaultVal string) []string {
-	val := os.Getenv(envVar)
+// CsvPatterns parses a comma-separated list from a string value.
+func CsvPatterns(val, defaultVal string) []string {
 	if val == "" {
 		val = defaultVal
 	}
@@ -102,9 +87,8 @@ func csvPatterns(envVar, defaultVal string) []string {
 	return result
 }
 
-// envTruthy checks if an environment variable is truthy (matches Python's _env_flag).
-func envTruthy(key, defaultVal string) bool {
-	val := os.Getenv(key)
+// EnvTruthy checks if a string value is truthy (matches Python's _env_flag).
+func EnvTruthy(val, defaultVal string) bool {
 	if val == "" {
 		val = defaultVal
 	}
@@ -112,13 +96,29 @@ func envTruthy(key, defaultVal string) bool {
 	return v == "1" || v == "true" || v == "yes" || v == "on"
 }
 
+// ParseModelMaxTokensCaps parses a MODEL_MAX_TOKENS_CAPS string value (format: 'pattern:cap,other-pattern:cap').
+func ParseModelMaxTokensCaps(raw string) map[string]int {
+	return parseModelMaxTokensCaps(raw)
+}
+
+// isReasoningInjectionDisabled matches Python's _is_reasoning_injection_disabled (main.py:1809-1817).
+func isReasoningInjectionDisabled(modelID string, disablePatterns []string) bool {
+	m := strings.ToLower(modelID)
+	for _, pat := range disablePatterns {
+		if strings.Contains(m, strings.ToLower(pat)) {
+			return true
+		}
+	}
+	return false
+}
+
 // ApplyDefaultReasoning matches Python's apply_default_reasoning (main.py:1550-1575).
 // It mutates the oaiBody by adding default reasoning parameters when:
 // - WRAPPER_AUTO_REASONING is truthy
 // - No explicit reasoning params are present
 // - Model has requires_reasoning=true in its config
-func ApplyDefaultReasoning(oaiBody *jsonedit.Obj, modelID string) {
-	if !envTruthy("WRAPPER_AUTO_REASONING", "0") {
+func ApplyDefaultReasoning(oaiBody *jsonedit.Obj, modelID string, autoReasoning bool, disablePatterns []string) {
+	if !autoReasoning {
 		return
 	}
 	// Check for explicit reasoning params
@@ -146,7 +146,7 @@ func ApplyDefaultReasoning(oaiBody *jsonedit.Obj, modelID string) {
 	if hasExplicit {
 		return
 	}
-	if isReasoningInjectionDisabled(modelID) {
+	if isReasoningInjectionDisabled(modelID, disablePatterns) {
 		return
 	}
 	cfg := findReasoningConfig(modelID)
@@ -197,8 +197,8 @@ func ApplyDefaultReasoning(oaiBody *jsonedit.Obj, modelID string) {
 
 // TranslateThinkingToNim matches Python's translate_thinking_to_nim (main.py:1504-1543).
 // It mutates oaiBody by adding reasoning controls from Anthropic's thinking/output_config.
-func TranslateThinkingToNim(oaiBody *jsonedit.Obj, modelID string, anthropicThinking json.RawMessage, anthropicOutputConfig json.RawMessage) error {
-	if isReasoningInjectionDisabled(modelID) {
+func TranslateThinkingToNim(oaiBody *jsonedit.Obj, modelID string, anthropicThinking json.RawMessage, anthropicOutputConfig json.RawMessage, disablePatterns []string) error {
+	if isReasoningInjectionDisabled(modelID, disablePatterns) {
 		return nil
 	}
 	cfg := findReasoningConfig(modelID)
@@ -392,8 +392,8 @@ func (e *jsonError) Error() string {
 
 // ClampMaxTokensForModel matches Python's clamp_max_tokens_for_model (main.py:1846-1862).
 // It mutates oaiBody by clamping max_tokens and max_completion_tokens to the model's cap.
-func ClampMaxTokensForModel(oaiBody *jsonedit.Obj, modelID string) {
-	cap := modelOutputCap(modelID)
+func ClampMaxTokensForModel(oaiBody *jsonedit.Obj, modelID string, caps map[string]int) {
+	cap := modelOutputCap(modelID, caps)
 	if cap <= 0 {
 		return
 	}
@@ -411,11 +411,39 @@ func ClampMaxTokensForModel(oaiBody *jsonedit.Obj, modelID string) {
 	}
 }
 
+// parseModelMaxTokensCaps parses a MODEL_MAX_TOKENS_CAPS string value (format: 'pattern:cap,other-pattern:cap').
+func parseModelMaxTokensCaps(raw string) map[string]int {
+	if raw == "" {
+		return nil
+	}
+	result := make(map[string]int)
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		// rsplit on ':' to handle patterns that might contain ':'
+		idx := strings.LastIndex(item, ":")
+		if idx <= 0 {
+			continue
+		}
+		pat := strings.TrimSpace(item[:idx])
+		valStr := strings.TrimSpace(item[idx+1:])
+		var cap int
+		if _, err := fmt.Sscanf(valStr, "%d", &cap); err == nil && cap > 0 {
+			result[pat] = cap
+		}
+	}
+	return result
+}
+
 // modelOutputCap matches Python's _model_output_cap (main.py:1820-1843).
 // Returns the max output cap for a model from MODEL_MAX_TOKENS_CAPS env var.
-func modelOutputCap(modelID string) int {
+func modelOutputCap(modelID string, caps map[string]int) int {
 	m := strings.ToLower(modelID)
-	caps := parseModelMaxTokensCaps()
+	if caps == nil {
+		return 0
+	}
 	// Sort by pattern length descending (longest match first)
 	type patternCap struct {
 		pattern string
@@ -439,31 +467,4 @@ func modelOutputCap(modelID string) int {
 		}
 	}
 	return 0
-}
-
-// parseModelMaxTokensCaps parses MODEL_MAX_TOKENS_CAPS env var (format: 'pattern:cap,other-pattern:cap').
-func parseModelMaxTokensCaps() map[string]int {
-	raw := os.Getenv("MODEL_MAX_TOKENS_CAPS")
-	if raw == "" {
-		return nil
-	}
-	result := make(map[string]int)
-	for _, item := range strings.Split(raw, ",") {
-		item = strings.TrimSpace(item)
-		if item == "" {
-			continue
-		}
-		// rsplit on ':' to handle patterns that might contain ':'
-		idx := strings.LastIndex(item, ":")
-		if idx <= 0 {
-			continue
-		}
-		pat := strings.TrimSpace(item[:idx])
-		valStr := strings.TrimSpace(item[idx+1:])
-		var cap int
-		if _, err := fmt.Sscanf(valStr, "%d", &cap); err == nil && cap > 0 {
-			result[pat] = cap
-		}
-	}
-	return result
 }

@@ -27,16 +27,16 @@ type mockPool struct {
 	acquireReq *keypool.AcquireReq
 }
 
-func (m *mockPool) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, interface{}, error) {
+func (m *mockPool) Acquire(ctx context.Context, r keypool.AcquireReq) (*keypool.Lease, error) {
 	m.acquireReq = &r
 	if m.acquireErr != nil {
-		return nil, nil, m.acquireErr
+		return nil, m.acquireErr
 	}
 	if m.lease != nil {
-		return m.lease, int64(0), nil
+		return m.lease, nil
 	}
 	// Return a real NvidiaPool lease by creating a test pool
-	return createTestLease(), int64(0), nil
+	return createTestLease(), nil
 }
 
 func (m *mockPool) TotalKeys() int {

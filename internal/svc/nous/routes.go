@@ -55,11 +55,11 @@ func (c *chainedTranslator) Frame(f sse.Frame, emit func([]byte)) (stop bool, er
 	if len(intermediate) > 0 {
 		// Create a frame from intermediate output
 		interFrame := sse.Frame{
-			Raw:    intermediate,
-			Done:   false,
-			Event:  "",
-			Data:   intermediate,
-			Retry:  "0",
+			Raw:     intermediate,
+			Done:    false,
+			Event:   "",
+			Data:    intermediate,
+			Retry:   "0",
 			Comment: false,
 		}
 		return c.second.Frame(interFrame, emit)
@@ -353,21 +353,21 @@ func metricsSnapToMap(s metrics.Summary) map[string]interface{} {
 
 func (h *Handler) keyPoolAllStats() []map[string]interface{} {
 	if pool, ok := h.deps.Pool.(*keypool.Pool); ok {
-		stats := pool.AllStats()
+		stats := pool.Stats()
 		out := make([]map[string]interface{}, len(stats))
 		for i, s := range stats {
 			out[i] = map[string]interface{}{
-				"label":                 s.Label,
-				"current_rpm":           s.CurrentRPM,
-				"in_flight":             s.InFlight,
-				"effective_load":        s.EffectiveLoad,
-				"hard_blocked":          s.HardBlocked,
+				"label":                  s.Label,
+				"current_rpm":            s.CurrentRPM,
+				"in_flight":              s.InFlight,
+				"effective_load":         s.EffectiveLoad,
+				"hard_blocked":           s.HardBlocked,
 				"hard_blocked_remaining": s.HardBlockedRemaining,
-				"block_reason":          s.BlockReason,
-				"model_blocks":          s.ModelBlocks,
-				"total_requests":        s.TotalRequests,
-				"total_429s":            s.Total429s,
-				"total_failures":        s.TotalFailures,
+				"block_reason":           s.BlockReason,
+				"model_blocks":           s.ModelBlocks,
+				"total_requests":         s.TotalRequests,
+				"total_429s":             s.Total429s,
+				"total_failures":         s.TotalFailures,
 			}
 			if s.SoftRPM != nil {
 				out[i]["soft_rpm"] = *s.SoftRPM

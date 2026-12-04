@@ -1,7 +1,7 @@
 # wrappers-go Technical Contract (Core V2)
 
 **Version:** 2.0.0
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-05
 **Status:** Final design for core rebuild approved by owner.
 
 > This document is the authoritative technical reference for the wrappers-go Core V2 rebuild.
@@ -10,12 +10,90 @@
 
 ---
 
+## ⚡ AGENT RULES — MANDATORY FOR ALL CHANGES
+
+### Hard Constraints (CI-Enforced via archlint)
+
+| Rule | Check | Violation = CI Failure |
+|---|---|---|
+| **R1** | No Go ≥1.20 APIs: `log/slog`, `maps`, `slices`, `errors.Join`, `context.WithoutCancel/AfterFunc/WithCancelCause`, `http.NewResponseController`, `strings.CutPrefix/CutSuffix`, `sync.OnceFunc/OnceValue`, builtin `min`/`max` | `tools/archlint` |
+| **R2** | No struct tags, no `json.Unmarshal`/`Decoder.Decode` into non-`jsonedit` types in `translate/**`, `proxy`, `svc/**`, `pump`, `httpx` | `tools/archlint` |
+| **R3** | `sync.RWMutex` forbidden everywhere | `tools/archlint` |
+| **R4** | `WriteHeader` only in `httpx`, `pump`, `proxy/writeresult.go` | `tools/archlint` |
+| **R5** | Literals `[DONE]`, `message_stop`, `response.completed`, `response.failed` only in `translate/msgstream`, `translate/responses`, `svc/nvidia/{messages,responses}`, `svc/nous`, `svc/openrouter` translator files, tests | `tools/archlint` |
+| **R6** | `os.Getenv/LookupEnv/Setenv/Unsetenv/Environ` only in `envfile`, `app`, `cmd/*/main.go` | `tools/archlint` |
+| **R7** | `chan` types only in `pump/reader.go`, `regclient`, `modelstore` writer, `app` supervisor, `catalog` single-flight, `testkit` | `tools/archlint` |
+| **R8** | Every non-test `.go` under `internal/` starts with `// Parity: <py file>:<lines> \| <IDs>` (or `// Parity: n/a (<reason>)`) | `tools/archlint` |
+| **R9** | A `*keypool.Lease` result may not be discarded (`_ =`, expression statement) | `tools/archlint` |
+| **R10** | No import of `_legacy`, blackbox, opencode, coarena; `coarena` only in waivers/tests/design | `tools/archlint` |
+| **R11** | Layering matrix §2.2; `svc/nvidia/*` subpackages don't import each other; services don't import each other | `tools/archlint` |
+| **R12** | `keypool.Secret` → `string` only via `Reveal()` and only in `proxy` request building | `tools/archlint` |
+
+### Design Invariants (Do Not Change)
+
+| Invariant | Description | Design Ref |
+|---|---|---|
+| **Five thin binaries** | No combined gateway. Separate processes: nvidia-python (9101), nous (9102), openrouter (9103), dashboard (9106), model-registry (9200) | D1 |
+| **One proxy core** | `internal/proxy` parameterized by per-provider `Policy` data (plain data + reviewed func fields). No provider interface hierarchy. | D2 |
+| **Raw JSON bodies** | `jsonedit.Obj` — ordered members holding raw bytes. Unknown fields, nulls, big ints, key order survive byte-exact. | D3 |
+| **SSE = push scanner** | `sse.Scanner.Feed([]byte) []Frame` has no goroutine, no channel. Native relay copies chunks, never parses. | D4 |
+| **Exactly-once lease** | `keypool.Lease` only from `Pool.Acquire`; `Release` idempotent via `sync.Once`; `Scope.ReleaseAll()` backstop counts leaks. | D5 |
+| **Single mutex** | One `sync.Mutex` per shared structure; read-mostly = copy-on-write behind `atomic.Pointer`. | D6 |
+| **Immutable config** | `envfile.View` published by `atomic.Pointer`; process env never mutated after boot. | D7 |
+| **Hot reload = fsnotify** | 250ms debounce on parent dir + polling fallback. Apply synchronous before generation publish. | D8 |
+| **Status after outcome** | `proxy.Do` returns `*Result` (2xx, body open) or `*Reply` (fully formed error). `httpx.Writer.Committed()` tracks. | D9 |
+| **Shutdown = app.Run** | Stop env watcher → `Shutdown(ctx)` bounded by `SHUTDOWN_DRAIN_SEC` → cancel base context → wait tracker → flush metrics/regclient/SQLite. | D10 |
+| **Deps frozen** | stdlib + fsnotify v1.7.0 + go-sqlite3 v1.14.22. `go.mod` frozen after WP00. | D11 |
+| **Three pool variants** | NVIDIA (pacing/FIFO/shed + `waitedMs`), OpenRouter (hard-RPM immediate exhaustion), Nous (OAuth-first + pool). Shared `errclass`. | D12 |
+| **Model plane local-first** | Each wrapper resolves identity/call plans in-process; writes to central registry via bounded, circuit-broken `regclient`. | D13 |
+| **Response store in-memory** | Process-global, 200 entries / 32 MiB / 3600s TTL, FIFO, deep copy. Key = `principal NUL id`. | D14 |
+| **Dashboard = embedded** | Original `index.html` verbatim (minus Coarena), served from memory. `wrappers.json` sole scope source. | D15 |
+
+### Quirks Register (Reproduce Exactly — Do Not "Fix")
+
+| Behaviour | Contract IDs | Decision |
+|---|---|---|
+| NVIDIA cools only on 429; other failures rotate by exclusion | KEYPOOL-015..017, 052 | **keep** |
+| NVIDIA exhaustion: 429 + `Retry-After: 30` literal (zero-key) | KEYPOOL-021 | **keep** |
+| Nous/OpenRouter auth cooldowns differ; no pacing queue | KEYPOOL-035, 040, 052 | **keep** |
+| `DISABLE_AUTH` parsing/evaluation differs per wrapper | AUTH-005, CONTRACT-032 | **keep** |
+| Boot vs reload key scan differ (min length, digit-only suffix) | KEYPOOL-004, HOT-011 | **keep** |
+| Nous `/v1/embeddings` = native passthrough, not 501 | NOUS-019, CONTRACT-005 | **follow code** |
+| Three Responses SSE formats (NVIDIA data-only + `sequence_number`, Nous, OpenRouter) | TRANSLATIONS-052, STREAMING-029 | **keep** |
+| OpenRouter heartbeat every idle tick; NVIDIA boundary-only | STREAMING-005..008 | **keep** |
+| OpenRouter exhaustion coerces 5xx/timeouts to 429 + `KEY_EXHAUSTED_RETRY_AFTER` | KEYPOOL-038, OPENROUTER-017 | **keep** |
+| Registry `GET /internal/status`: 422-before-401; auth before body parsing | MODEL-010 | **keep** |
+| Synchronous apply + overlay env (stricter than Python fire-and-forget) | HOT-023, HOT-007 | **improve, unobservable** |
+| Embedded dashboard HTML (not disk re-read) | DASHBOARD-005 | **improve (documented)** |
+| Coarena removed; blackbox/opencode metadata only | DASHBOARD-036, CONTRACT-001 | **owner decision** |
+
+**Full register**: `docs/contract/KEEP_VS_IMPROVE.md`
+
+---
+
+## ⚠️ OPERATIONAL RULE — WRAPPERS-GO IS THE SOLE AUTHORITY
+
+### 🔴 **/root/wrapper IS DECOMMISSIONED — WRAPPERS-GO FULLY REPLACES IT**
+
+| Rule | Requirement |
+|------|-------------|
+| **Only wrappers-go services run** | All 5 services (nvidia-python:9101, nous:9102, openrouter:9103, model-registry:9200, dashboard:9106) + 4 tools |
+| **No Python services from `/root/wrapper`** | All `/root/wrapper` services (nvidia-python, nous, openrouter, model-registry, dashboard) MUST BE STOPPED |
+| **No shared ports** | Ports 9101, 9102, 9103, 9106, 9200 belong EXCLUSIVELY to wrappers-go |
+| **Config ONLY from `.env` files** | Each service reads its own `.env` (copied from `.env.example`). **NEVER read `/root/wrapper/*/.env`** |
+| **No dependency on Python reference** | wrappers-go is independent. No runtime calls, no shared state, no credential sharing with `/root/wrapper` |
+| **Systemd units are wrappers-go only** | `wrapper-nvidia-python.service`, `wrapper-nous.service`, `wrapper-openrouter.service`, `wrapper-model-registry.service`, `wrapper-dashboard.service` |
+
+**Enforcement**: Any agent attempting to start, configure, or reference `/root/wrapper` services VIOLATES this contract.
+
+---
+
 ## 1. Normative References
 
 - **Design Spec**: `docs/architecture/CORE_V2_DESIGN.md` (final, 2026-12-01)
 - **Contract Matrix**: `report/G1_ORIGINAL_CONTRACT_MATRIX.md` (698 IDs)
 - **Raw Evidence**: `report/evidence/g1_g2_raw.json`
-- **Python Reference**: `/root/wrapper` (read-only; authoritative behavior)
+- **Python Reference**: `/root/wrapper` (read-only; **HISTORICAL PARITY VERIFICATION ONLY** — no runtime dependency)
 - **Gap Tracker**: `report/G2_GO_AUDIT_GAP_TRACKER.md`
 
 **Go Toolchain**: 1.19.8 only (no Go ≥1.20 stdlib APIs; see R1 in design §5.7).
@@ -268,7 +346,7 @@ for attempt := 1; attempt <= Policy.Retry.MaxAttempts(len(keys)); attempt++ {
 | WP20 | 55 | KEYPOOL 028; NVIDIA 019-024,028-029,034-035,045; TRANSLATIONS 020-025,031-035,037-038; STREAMING 021-027,035; RESPONSES 008-011,013-025,042-043,049; CONTRACT 046,055 |
 | WP21 | 33 | KEYPOOL 031,033-034; NVIDIA 008-013,041-044; STREAMING 048; RESPONSES 041; METRICS 001-002,004-007,010; ALERT 001-004; LOKI 001-003; OPS 001; DEPLOY 038; CONTRACT 006,056 |
 | WP22 | 72 | KEYPOOL 041-044; NOUS 001-051,053; STREAMING 007,028-030,036,051; TRANSLATIONS 040,044; RESPONSES 044,046; METRICS 014-015; AUTH 010-011; DEPLOY 028; CONTRACT 040 |
-| WP23 | 59 | KEYPOOL 037-039; OPENROUTER 001-006,008-042,048-050; STREAMING 008,031-032,037,056; TRANSLATIONS 039,042-043; RESPONSES 045; METRICS 011-012; DEPLOY 029 |
+| WP23 | 59 | KEYPOOL 037-039; OPENROUTER 001-006,008-042,048-050; STREAMING 008,031-032,037,056; TRANSLATIONS 039,042-043; RESPONSES 045; METRICS 011-012; DEPLOY 029; CONTRACT 051 |
 | WP24 | 12 | NVIDIA 001-007,048-050; DEPLOY 027; CONTRACT 004 |
 | **WP25** | **44** | **KEYPOOL 052; HOT 041; DEPLOY 006,008-020,022-025,033-035,042,044-050,052,054,057-060; CONTRACT 003,007,049-050,052,054,057** |
 
@@ -294,19 +372,7 @@ for attempt := 1; attempt <= Policy.Retry.MaxAttempts(len(keys)); attempt++ {
 
 ## 7. Keep-vs-Improve Register (Design §6.5)
 
-See `docs/contract/KEEP_VS_IMPROVE.md`. Key entries:
-
-- NVIDIA cools only on 429 (KEYPOOL-015..017,052) — **keep**
-- NVIDIA exhaustion: 429 + `Retry-After: 30` literal (KEYPOOL-021) — **keep**
-- Nous/OpenRouter auth cooldowns differ; no pacing queue (KEYPOOL-035,040,052) — **keep**
-- Nous `/v1/embeddings` native passthrough, not 501 (NOUS-019) — **follow code**
-- Three Responses SSE formats (TRANSLATIONS-052, STREAMING-029) — **keep**
-- OpenRouter heartbeat every idle tick (STREAMING-005..008) — **keep**
-- OpenRouter exhaustion coerces 5xx/timeouts to 429 (KEYPOOL-038) — **keep**
-- Registry 422-before-401 quirk (MODEL-010) — **keep**
-- Synchronous apply + env overlay (HOT-023, HOT-007) — **improve, unobservable**
-- Embedded dashboard HTML (DASHBOARD-005) — **improve, documented**
-- Coarena removed; blackbox/opencode metadata only (DASHBOARD-036) — **owner decision**
+See `docs/contract/KEEP_VS_IMPROVE.md`. Key entries listed in **Agent Rules** section above.
 
 ---
 
@@ -335,9 +401,10 @@ Records every inbound request (method, path, headers, exact body bytes, key labe
 ### 8.3 Differential Runner (WP09, §5.3)
 
 - `/root/wrapper` **read-only**: never run Python inside it, never write to it.
-- `tools/refcopy` builds `$TMPDIR/wrapper-ref-<run>/` with allow-list (service dirs + generated `wrappers.json`); denylist: `.env*`, `cred/`, `*.db`, `*.log`, `blackbox/`, `opencode/`, `coarena/`.
+- `tools/refcopy` builds `$TMPDIR/wrapper-ref-<run>/` with allow-list; denylist: `.env*`, `cred/`, `*.db`, `*.log`, `blackbox/`, `opencode/`, `coarena/`.
 - Execution: `python3 -I` with allow-listed env, fake keys, upstream → mock, bind 127.0.0.1.
-- Self-test: Python-vs-Python = zero diffs; mutated copy = detected diff.
+- Self-test: **Python-vs-Python must give zero diffs**; mutated copy = detected diff.
+- Goldens recorded from copy (`make diff-record`) normalized under `tests/golden/`; L3 runs without Python in CI.
 
 ### 8.4 Comparison Levels (Design §5.4)
 
@@ -353,18 +420,18 @@ L0: status + header allow-list. L1: JSON-semantic equality (id/timestamp normali
 
 | Rule | Check |
 |---|---|
-| R1 | No Go ≥1.20 APIs (log/slog, maps, slices, errors.Join, min/max builtins, context.WithoutCancel/AfterFunc/WithCancelCause, http.NewResponseController, strings.CutPrefix/CutSuffix, sync.OnceFunc/OnceValue) |
-| R2 | No struct tags, no `json.Unmarshal`/`Decoder.Decode` into non-`jsonedit` types in translate/**, proxy, svc/**, pump, httpx |
-| R3 | `sync.RWMutex` forbidden everywhere |
-| R4 | `WriteHeader` only in httpx, pump, proxy/writeresult.go |
-| R5 | Literals `[DONE]`, `message_stop`, `response.completed`, `response.failed` only in translate/msgstream, translate/responses, svc/nvidia/{messages,responses}, svc/nous, svc/openrouter translators, tests |
-| R6 | `os.Getenv/LookupEnv/Setenv/Unsetenv/Environ` only in envfile, app, cmd/*/main.go |
-| R7 | `chan` types only in pump/reader.go, regclient, modelstore writer, app supervisor, catalog single-flight, testkit |
-| R8 | Every non-test `.go` under `internal/` starts with `// Parity: <py file>:<lines> \| <IDs>` |
-| R9 | `*keypool.Lease` result may not be discarded |
-| R10 | No import of `_legacy`, blackbox, opencode, coarena; `coarena` only in waivers/tests/design |
-| R11 | Layering matrix §2.2; svc/nvidia/* subpackages don't import each other; services don't import each other |
-| R12 | `keypool.Secret` → `string` only via `Reveal()` and only in proxy request building |
+| R1 | No Go ≥1.20 APIs |
+| R2 | No struct tags, no `json.Unmarshal`/`Decoder.Decode` into non-`jsonedit` types in body-handling packages |
+| R3 | `sync.RWMutex` forbidden |
+| R4 | `WriteHeader` only in `httpx`, `pump`, `proxy/writeresult.go` |
+| R5 | SSE terminal literals only in translator packages |
+| R6 | `os.Getenv` family only in `envfile`, `app`, `cmd/*/main.go` |
+| R7 | `chan` types only in 4 specific files |
+| R8 | Every non-test file has `// Parity:` header |
+| R9 | `*keypool.Lease` may not be discarded |
+| R10 | No import of `_legacy`, blackbox, opencode, coarena |
+| R11 | Layering matrix enforced |
+| R12 | `keypool.Secret` → `string` only via `Reveal()` in proxy |
 
 ---
 
@@ -411,17 +478,7 @@ Go binary at `cmd/check-service-ready`:
 
 ### 11.4 Production Gates (DEPLOY-044..050, CONTRACT-049, CONTRACT-050)
 
-`make gates` runs 9 gates fail-fast:
-
-1. **Runtime E2E** — boot each binary vs mock upstream, exercise 22 streaming modes × 3 surfaces
-2. **SDK Parse** — OpenAI SDK stream parser on `/v1/responses`
-3/4. **Compatibility Layers** — COMPATIBILITY_LAYER 2 & 3 e2e on all wrappers × 3 surfaces
-5. **Full Matrix** — wrapper × dialect × surface × parameter
-5b. **Hot-swap Acceptance** — 11 scenarios per provider (boot, add, remove, replace, state, zero-key, retired, atomic, corrupt, stream survival, restart)
-6. **Soak (NFR)** — 15s, concurrency 6, 9 payload modes, thresholds: no failures (429 shaped OK), all terminals present, post-soak `available>0`, `in_flight==0`, RSS growth ≤64MB, p95 ratio ≤5×
-7. **Transparency** — no DSML leak, tool calls structured, streams close
-8. **Unit Suite** — `go test -race -count=1 ./...`
-9. **Production Audit** — preflight/smoke/load checks
+`make gates` runs 9 gates fail-fast (see §8 above).
 
 ---
 
@@ -434,7 +491,7 @@ Go binary at `cmd/check-service-ready`:
 | NFR-03 | Hot reload ≤5s | Gate 5b scenario 8 |
 | NFR-04 | Graceful shutdown ≤30s | `app.Run` drain test |
 | NFR-05 | Memory <100MB idle | Gate 6 RSS growth |
-| NFR-06 | 99.9% availability | Circuit breaker in regclient; per-process isolation |
+| NFR-06 | 99.9% availability | Circuit breaker in regclient |
 | NFR-07 | Single http.Client per provider | Verified in code |
 | NFR-08 | Connection pooling configured | `MaxIdleConns=100-200` |
 | NFR-09 | Load shedding off by default | Verified |
@@ -454,6 +511,24 @@ Go binary at `cmd/check-service-ready`:
 8. **SQL injection prevention**: Parameterized queries only
 9. **No secrets in logs**: Keys hashed for display (6-char prefix only via `keypool.Secret`)
 10. **Never read**: `.env*`, `cred/`, `*.db`, `*.log`, `blackbox/`, `opencode/`, `coarena/`
+
+---
+
+## 13.5. Production Gates (DEPLOY-044..050, CONTRACT-049)
+
+Nine gates in fixed order, fail-fast (`make gates`):
+
+1. **Runtime E2E** — boot each binary vs mock upstream, exercise 22 streaming modes × 3 surfaces
+2. **SDK Parse** — OpenAI SDK stream parser on `/v1/responses`
+3. **Compatibility Layers** — COMPATIBILITY_LAYER 2 & 3 e2e on all wrappers × 3 surfaces
+4. **Full Matrix** — wrapper × dialect × surface × parameter
+5. **Hot-swap Acceptance** — 11 scenarios per provider
+6. **Soak (NFR)** — 15s, concurrency 6, 9 payload modes, thresholds
+7. **Transparency** — no DSML leak, tool calls structured, streams close
+8. **Unit Suite** — `go test -race -count=1 ./...`
+9. **Production Audit** — preflight/smoke/load checks
+
+Evidence written to `report/evidence/gates/<UTC>/`.
 
 ---
 
@@ -510,6 +585,7 @@ RATE_LIMIT_COOLDOWN_SEC=65
 # NVIDIA
 NVIDIA_ENABLED=true
 NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+NVIDIA_API_KEY=            # nvapi-... (base name for NVIDIA_API_KEY_1..20)
 NVIDIA_API_KEY_1=          # nvapi-...
 NVIDIA_HARD_LIMIT_RPM=60
 NVIDIA_SOFT_LIMIT_RPM=30
@@ -517,11 +593,13 @@ NVIDIA_SOFT_LIMIT_RPM=30
 # Nous
 NOUS_ENABLED=true
 NOUS_BASE_URL=https://inference-api.nousresearch.com
+NOUS_API_KEY=              # nous_... / sk-nous-... (base name for NOUS_API_KEY_1..N)
 NOUS_API_KEY_1=            # nous_... / sk-nous-...
 
 # OpenRouter
 OPENROUTER_ENABLED=true
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+OPENROUTER_API_KEY=        # sk-or-v1-... (base name for OPENROUTER_API_KEY_1..N)
 OPENROUTER_API_KEY_1=      # sk-or-v1-...
 OPENROUTER_MANAGEMENT_TOKEN=
 
@@ -603,12 +681,13 @@ NVIDIA/Nous: include `pid`. OpenRouter: includes `app: "wrapper-openrouter"`, `u
 
 Gate 6 soak test (15s, concurrency 6, 9 payload modes) thresholds:
 
-- **No request failures**: Non-200 responses other than 429 are failures. 429 allowed only if shaped JSON with `error` field and returned promptly.
+- **No request failures**: Non-200 responses other than 429 are failures. 429 allowed only if shaped JSON with `error` field and returned promptly. **Literal: "no failures"**.
+- **429 shaped**: 429 responses must be shaped JSON with `error` field. **Literal: "429 shaped"**.
 - **All terminal events present**: Every stream surface must have its terminal event (`message_stop` for Messages, `[DONE]` for Chat, `response.completed`/`response.failed` for Responses). **Literal: "terminal event present"**.
-- **Post-soak health**: `/health` shows `available > 0` and `in_flight == 0` for all `live_keys`.
+- **Post-soak health**: `/health` shows `available > 0` and `in_flight == 0` for all `live_keys`. **Literal: "available>0", "in_flight==0"**.
 - **No server log tracebacks**: Clean logs throughout.
-- **RSS growth ≤ 64 MB**: Memory growth bounded. **Literal: "64 MB"**.
-- **p95 ratio ≤ 5×**: Last-quarter p95 latency ≤ max(0.5s, 5 × first-quarter p95).
+- **RSS growth ≤ 64 MB**: Memory growth bounded. **Literal: "RSS growth", "64 MB"**.
+- **p95 ratio ≤ 5×**: Last-quarter p95 latency ≤ max(0.5s, 5 × first-quarter p95). **Literal: "p95 ratio", "5x"**.
 
 Measured Python baselines (mock loopback, 30s, concurrency 4): p50/p95 18/44ms NVIDIA, 22/51ms Nous, 19/47ms OpenRouter. Go should be no worse.
 
@@ -669,6 +748,34 @@ Behavior implemented once and reused across all providers:
 - **Isolated tests** cannot recover production credentials; use temp state, fake credentials, isolated ports.
 - **Preflight checks** services with their own commit marker.
 - **Gate evidence** written to `report/evidence/gates/<UTC>/`.
+
+---
+
+## 21. Agent Workflow Checklist
+
+**Before starting any task:**
+
+- [ ] Read the relevant `// Parity:` header(s)
+- [ ] Identify owned contract IDs for the work package
+- [ ] Check `docs/contract/KEEP_VS_IMPROVE.md` for quirks
+- [ ] Verify no archlint rule violations in planned approach
+
+**During implementation:**
+
+- [ ] Use `jsonedit.Obj` for all upstream payloads (no typed structs)
+- [ ] Read config via `envfile.Current().Get()` (never `os.Getenv`)
+- [ ] Acquire keys via `pool.Acquire()` → `*Lease` (never discard)
+- [ ] Release via `lease.Release()` or `scope.ReleaseAll()`
+- [ ] Write SSE via `pump.Native` or `pump.Translated` + `sse.Translator`
+- [ ] Add `// Parity:` header to every new non-test file
+- [ ] Write `TestC_<ID>_<slug>` tests for owned IDs
+
+**Before committing:**
+
+- [ ] `make lint` (includes archlint R1-R12)
+- [ ] `make race` (race detector mandatory)
+- [ ] `make test` (all tests pass)
+- [ ] `make contract-report` (contractcov: no UNCOVERED/FAIL for owned IDs)
 
 ---
 
