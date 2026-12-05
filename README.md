@@ -1,9 +1,9 @@
 # wrappers-go Core V2
 
-> **Byte-faithful behavioural replacement** of the Python reference at `/root/wrapper` for three inference wrappers (NVIDIA, Nous, OpenRouter), the unified dashboard, and the internal model-registry.
+> **Unified Gateway** — Single entry point routing to NVIDIA, Nous, and OpenRouter providers based on model prefix.
 
 **Go Toolchain**: 1.19.8 only (no Go ≥1.20 stdlib APIs).
-**Dependencies**: stdlib + `github.com/fsnotify/fsnotify v1.7.0` + `github.com/mattn/go-sqlite3 v1.14.22` (+ indirect `golang.org/x/sys`).
+**Dependencies**: stdlib + `github.com/fsnotify/fsnotify v1.7.0` + `github.com/mattn/go/sqlite3 v1.14.22` (+ indirect `golang.org/x/sys`).
 **Contract Matrix**: 698 IDs across 13 areas (`report/G1_ORIGINAL_CONTRACT_MATRIX.md`).
 
 ---
@@ -33,7 +33,7 @@ This project has **strict architectural invariants** that must never be violated
 
 | Principle | What It Means | Design Ref |
 |-----------|---------------|------------|
-| **Five thin binaries** | No combined gateway. Each service: own process, env file, routes, health/ready, metrics. | D1 |
+| **Unified Gateway (Single Port)** | Single process on one port (default 9100) routes requests to NVIDIA, Nous, OpenRouter based on model prefix (`nvidia/...`, `nous/...`, `openrouter/...`). | D1 |
 | **One shared proxy core** | `internal/proxy` parameterized by per-provider `Policy` data (plain data + reviewed func fields). No provider interface hierarchy. | D2 |
 | **Raw JSON bodies** | `jsonedit.Obj` — insertion-ordered members holding raw bytes. Native paths edit only named fields; forward rest byte-exact. | D3 |
 | **SSE = push scanner + byte relay** | `sse.Scanner.Feed([]byte) []Frame` has no goroutine, no channel. Native streams copied chunk-by-chunk, never parsed. | D4 |
@@ -81,12 +81,12 @@ These are **intentional behavioural quirks** from the Python reference. The diff
 
 | Rule | Requirement |
 |------|-------------|
-| **Only wrappers-go services run** | All 5 services (nvidia-python, nous, openrouter, model-registry, dashboard) + 4 tools (wrapper-scope, alert-history, loki-push, check-service-ready) |
-| **No Python services from `/root/wrapper`** | `nvidia-python`, `nous`, `openrouter`, `model-registry`, `dashboard` from `/root/wrapper` MUST BE STOPPED |
-| **No shared ports** | Ports 9101, 9102, 9103, 9106, 9200 belong EXCLUSIVELY to wrappers-go |
-| **Config ONLY from `.env` files** | Each service reads its own `.env` (copied from `.env.example`). **NEVER read `/root/wrapper/*/.env`** |
+| **Only wrappers-go services run** | Unified gateway (port 9100) + model-registry (9200) + dashboard (9106) + 4 tools (wrapper-scope, alert-history, loki-push, check-service-ready) |
+| **No Python services from `/root/wrapper`** | All `/root/wrapper` services MUST BE STOPPED |
+| **No shared ports** | Port 9100 (gateway), 9106 (dashboard), 9200 (model-registry) belong EXCLUSIVELY to wrappers-go |
+| **Config ONLY from `.env` files** | Gateway reads `.env` (copied from `.env.example`). **NEVER read `/root/wrapper/*/.env`** |
 | **No dependency on Python reference** | wrappers-go is independent. No runtime calls, no shared state, no credential sharing with `/root/wrapper` |
-| **Systemd units are wrappers-go only** | `wrapper-nvidia-python.service`, `wrapper-nous.service`, `wrapper-openrouter.service`, `wrapper-model-registry.service`, `wrapper-dashboard.service` |
+| **Systemd units are wrappers-go only** | `wrapper-gateway.service`, `wrapper-model-registry.service`, `wrapper-dashboard.service` |
 
 **Enforcement**: Any agent attempting to start, configure, or reference `/root/wrapper` services VIOLATES this contract.
 
@@ -94,13 +94,28 @@ These are **intentional behavioural quirks** from the Python reference. The diff
 
 ## 1. Services
 
-Five independent processes, five thin binaries:
+### Unified Gateway Architecture
+
+**Single process, single port (9100)** that routes requests based on model prefix:
+
+| Model Prefix | Routed To | Upstream |
+|---|---|---|
+| `nvidia/...` | NVIDIA NIM | `https://integrate.api.nvidia.com/v1` |
+| `nous/...` | Nous Research | `https://inference-api.nousresearch.com` |
+| `openrouter/...` | OpenRouter | `https://openrouter.ai/api/v1` |
+
+**Model Format**: `provider/model-name` or `provider/upstream-model-name:tags`
+
+Examples:
+- `nvidia/nemotron-3-ultra` → NVIDIA NIM
+- `nvidia/nemotron-3-ultra-550b-a55b` → NVIDIA NIM
+- `nous/poolside/laguna-xs-2.1:free` → Nous Research
+- `openrouter/anthropic/claude-3-opus` → OpenRouter
+- `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` → OpenRouter (NVIDIA model via OpenRouter)
 
 | Service | Binary | Port | Env File | Description |
 |---|---|---|---|---|
-| NVIDIA Python | `nvidia-python` | 9101 | `<project-dir>/nvidia-python/.env` | NVIDIA NIM FastAPI proxy (chat, responses, messages, embeddings, rerank, ranking, images, engines, events) |
-| Nous | `nous` | 9102 | `<project-dir>/nous/.env` | Nous Research proxy (chat, responses, messages, embeddings native) |
-| OpenRouter | `openrouter` | 9103 | `<project-dir>/openrouter/.env` | OpenRouter API proxy (chat, responses, messages, embeddings, images, catalog, key management) |
+| Unified Gateway | `gateway` | 9100 | `<project-dir>/.env` | Single entry point routing to NVIDIA/Nous/OpenRouter |
 | Dashboard | `dashboard` | 9106 | (none in base unit) | Unified read-only dashboard |
 | Model Registry | `model-registry` | 9200 | `<project-dir>/model-registry/.env` | Internal model registry (call plans, catalog sync) |
 
@@ -127,9 +142,7 @@ make build
 ```
 
 Binaries placed in `./bin/`:
-- `bin/nvidia-python`
-- `bin/nous`
-- `bin/openrouter`
+- `bin/gateway`
 - `bin/dashboard`
 - `bin/model-registry`
 - `bin/wrapper-scope`
@@ -140,11 +153,8 @@ Binaries placed in `./bin/`:
 ### Install (Production)
 
 ```bash
-# As root (installs systemd user units, renders paths, bootstraps .env)
+# As root (installs systemd units, renders paths, bootstraps .env)
 sudo ./install.sh
-
-# Install specific wrapper + dependencies
-sudo ./install.sh --wrapper openrouter
 
 # Check status of all services
 ./install.sh --status
@@ -156,31 +166,25 @@ sudo ./install.sh --wrapper openrouter
 # Terminal 1: Model registry (required dependency)
 ./bin/model-registry
 
-# Terminal 2: NVIDIA
-./bin/nvidia-python
+# Terminal 2: Unified Gateway (single port for all providers)
+./bin/gateway
 
-# Terminal 3: Nous
-./bin/nous
-
-# Terminal 4: OpenRouter
-./bin/openrouter
-
-# Terminal 5: Dashboard
+# Terminal 3: Dashboard
 ./bin/dashboard
 ```
 
-Each service reads its own `.env` from working directory (or `WRAPPER_ENV_FILE`).
+The gateway reads its `.env` from working directory (or `WRAPPER_ENV_FILE`).
 
 ---
 
 ## 3. Configuration
 
-### Global Settings (all services)
+### Global Settings (Gateway)
 
 | Variable | Default | Description |
 |---|---|---|
 | `LISTEN_HOST` | `127.0.0.1` | Bind address |
-| `LISTEN_PORT` | per-service | Listen port (9101/9102/9103/9106/9200) |
+| `LISTEN_PORT` | `9100` | Unified gateway listen port |
 | `BEARER_TOKEN` | *required* | Client auth token (fail-closed when `REQUIRE_AUTH=true`) |
 | `ADMIN_TOKEN` | *required* | Admin endpoint token |
 | `REQUIRE_AUTH` | `true` | Fail-closed auth |
@@ -191,31 +195,31 @@ Each service reads its own `.env` from working directory (or `WRAPPER_ENV_FILE`)
 | `CONNECT_TIMEOUT_SEC` | `30` | Upstream connect timeout |
 | `REQUEST_TIMEOUT_SEC` | `600` | Upstream request timeout |
 | `STREAM_SOCK_READ_TIMEOUT_SEC` | `300` | Per-read timeout for streams |
-| `SHUTDOWN_DRAIN_SEC` | `30` | Graceful shutdown timeout (Nous hard-coded) |
+| `SHUTDOWN_DRAIN_SEC` | `30` | Graceful shutdown timeout |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `DATA_DIR` | `/var/lib/wrappers-go` | SQLite DBs, metrics snapshots |
 
-### Provider-Specific
+### Provider-Specific (all in single `.env`)
 
-**NVIDIA** (`nvidia-python`):
+**NVIDIA**:
 - `NVIDIA_BASE_URL` — `https://integrate.api.nvidia.com/v1`
 - `NVIDIA_API_KEY_1`..`NVIDIA_API_KEY_20` — API keys
 - `NVIDIA_HARD_LIMIT_RPM` / `NVIDIA_SOFT_LIMIT_RPM` — pacing limits
 - `NVIDIA_STREAM_IDLE_TIMEOUT_SEC` / `NVIDIA_STREAM_BUFFER_SIZE`
 
-**Nous** (`nous`):
+**Nous**:
 - `NOUS_BASE_URL` — `https://inference-api.nousresearch.com`
 - `NOUS_API_KEY_1`..`NOUS_API_KEY_N` — API keys
 - `NOUS_FREE_ONLY` — restrict to free models
 - `NOUS_DYNAMIC_ALIAS_TARGET` — e.g. `anthropic/claude-3-opus`
 
-**OpenRouter** (`openrouter`):
+**OpenRouter**:
 - `OPENROUTER_BASE_URL` — `https://openrouter.ai/api/v1`
 - `OPENROUTER_API_KEY_1`..`OPENROUTER_API_KEY_N` — API keys
 - `OPENROUTER_MANAGEMENT_TOKEN` — for `/openrouter/keys/*` endpoints (loopback-only)
 - `OPENROUTER_FREE_ONLY` — restrict to free models
 
-**Model Registry** (`model-registry`):
+**Model Registry**:
 - `MODEL_REGISTRY_ADMIN_TOKEN` — admin auth for internal endpoints
 - `MODEL_REGISTRY_DB` — `/var/lib/wrappers-go/registry-state.db`
 
@@ -224,7 +228,7 @@ Each service reads its own `.env` from working directory (or `WRAPPER_ENV_FILE`)
 | Variable | Default | Description |
 |---|---|---|
 | `WRAPPER_SKIP_DOTENV` | `false` | Test isolation only (disables dotenv + watcher) |
-| `WRAPPER_ENV_FILE` | `<service>/.env` | Explicit env file path |
+| `WRAPPER_ENV_FILE` | `.env` | Explicit env file path |
 
 **Reloadable**: API keys, rate limits, timeouts, base URLs, provider enable/disable.
 **Requires restart**: `FREE_ONLY`, `COMPATIBILITY_LAYER`, `RESPONSES_UPSTREAM_MODE`.
@@ -237,18 +241,18 @@ Template: `cp .env.example .env` (all secrets intentionally empty).
 
 ### Public (No Auth)
 
-| Method | Endpoint | Services |
+| Method | Endpoint | Service |
 |---|---|---|
-| `GET` | `/health` | All — liveness, key availability, version, git identity |
-| `GET` | `/ready` | All except dashboard — readiness (`ready: true/false`) |
-| `GET` | `/version` | All — version, commit, build time |
-| `GET` | `/v1/models` | Inference — list models |
-| `GET` | `/v1/models/{id}` | Inference — model metadata |
-| `GET` | `/v1/capabilities` | Inference — provider capabilities |
-| `GET` | `/metrics` | All — JSON metrics |
-| `GET` | `/metrics/prom` | All — Prometheus text format |
+| `GET` | `/health` | Gateway — liveness, key availability, version, git identity |
+| `GET` | `/ready` | Gateway — readiness (`ready: true/false`) |
+| `GET` | `/version` | Gateway — version, commit, build time |
+| `GET` | `/v1/models` | Gateway — list models (all providers) |
+| `GET` | `/v1/models/{id}` | Gateway — model metadata |
+| `GET` | `/v1/capabilities` | Gateway — provider capabilities |
+| `GET` | `/metrics` | Gateway — JSON metrics |
+| `GET` | `/metrics/prom` | Gateway — Prometheus text format |
 
-### Authenticated (Bearer Token)
+### Authenticated (Bearer Token) — All on Port 9100
 
 #### OpenAI Chat Completions
 - `POST /v1/chat/completions` — non-streaming & streaming (`stream: true`)
@@ -263,27 +267,25 @@ Template: `cp .env.example .env` (all secrets intentionally empty).
 - `POST /v1/messages` — non-streaming & streaming
 - `POST /v1/messages/count_tokens` — token counting
 
-#### NVIDIA-Specific
+#### NVIDIA-Specific (routed when model starts with `nvidia/`)
 - `POST /v1/rerank` — NeMo Retriever rerank
 - `POST /v1/ranking` — NeMo Retriever ranking
 - `GET /v1/engines` — list engines
 - `GET /events` — SSE events stream
 - `POST /v1/images/generations|edits|variations` — image endpoints
 
-#### OpenRouter-Specific
+#### OpenRouter-Specific (routed when model starts with `openrouter/`)
 - `GET /catalog/*` — catalog proxy
 - `GET /mcp/*` — MCP SSE transport
 - `POST /openrouter/keys` — key management (loopback + management token)
 
 ### Admin (Admin Token)
-
 - `GET /admin/config` — view config
 - `POST /admin/config/reload` — trigger hot reload
 - `GET /admin/heal-in-flight` — heal in-flight requests
 - `GET /admin/metrics/reset` — reset metrics
 
-### Dashboard
-
+### Dashboard (Port 9106)
 - `GET /` — dashboard UI (embedded original `index.html` minus Coarena)
 - `GET /api/status` — JSON status for all services
 - `GET /api/status/stream` — SSE status stream
@@ -294,15 +296,13 @@ Template: `cp .env.example .env` (all secrets intentionally empty).
 
 ### Systemd Units
 
-Five units in `deploy/systemd/` (installed to `${HOME}/.config/systemd/user/` by `install.sh`):
+Three units in `deploy/systemd/` (installed to `${HOME}/.config/systemd/user/` by `install.sh`):
 
 | Unit | TimeoutStopSec | Restart | Notes |
 |---|---|---|---|
-| `wrapper-nvidia-python.service` | 120 | always | `EnvironmentFile=-/opt/wrappers-go/nvidia-python/.env`, `PYTHONPATH=/opt/wrappers-go/nvidia-python` |
-| `wrapper-nous.service` | 120 | always | `EnvironmentFile=-/opt/wrappers-go/nous/.env`, `PYTHONPATH=/opt/wrappers-go/nous` |
-| `wrapper-openrouter.service` | 120 | always | `EnvironmentFile=-/opt/wrappers-go/openrouter/.env`, `PYTHONPATH=/opt/wrappers-go/openrouter` |
-| `wrapper-model-registry.service` | 120 | always | `WorkingDirectory=/opt/wrappers-go`, `PYTHONPATH=/opt/wrappers-go`, `MODEL_REGISTRY_DB` |
-| `wrapper-dashboard.service` | 15 | on-failure | No `EnvironmentFile` in base unit, `PYTHONPATH=/opt/wrappers-go` |
+| `wrapper-gateway.service` | 120 | always | `EnvironmentFile=-/opt/wrappers-go/.env`, `WorkingDirectory=/opt/wrappers-go` |
+| `wrapper-model-registry.service` | 120 | always | `WorkingDirectory=/opt/wrappers-go`, `MODEL_REGISTRY_DB` |
+| `wrapper-dashboard.service` | 15 | on-failure | No `EnvironmentFile` in base unit |
 
 All units include `ExecStartPre` commit marker:
 ```bash
@@ -315,9 +315,9 @@ ExecStartPre=/bin/bash -c 'mkdir -p /opt/wrappers-go/runtime && git -C /opt/wrap
 # Build
 docker build -t wrappers-go:latest .
 
-# Run (starts dashboard; other services via process manager)
+# Run (starts gateway + dashboard + model-registry)
 docker run -d \
-  -p 9101:9101 -p 9102:9102 -p 9103:9103 -p 9106:9106 -p 9200:9200 \
+  -p 9100:9100 -p 9106:9106 -p 9200:9200 \
   -v <project-dir>:/opt/wrappers-go:ro \
   -v /var/lib/wrappers-go:/opt/wrappers-go/data \
   wrappers-go:latest
@@ -327,13 +327,10 @@ docker run -d \
 
 | Port | Service |
 |---|---|
-| 9100 | model-fetcher MCP (unrelated, read-only by dashboard) |
-| 9101 | NVIDIA |
-| 9102 | Nous |
-| 9103 | OpenRouter |
-| 9104-9105 | Reserved (frozen: blackbox, opencode) |
+| 9100 | Unified Gateway (all providers) |
 | 9106 | Dashboard |
 | 9200 | Model Registry |
+| 9104-9105 | Reserved (frozen: blackbox, opencode) |
 | 8787 | model-fetcher catalog API |
 
 ---
@@ -344,20 +341,22 @@ docker run -d \
 
 ```bash
 # Edit .env (auto-detected via fsnotify + 250ms debounce)
-sudo vim /opt/wrappers-go/nvidia-python/.env
+sudo vim /opt/wrappers-go/.env
 
 # Atomic replace (recommended)
-cat > /tmp/nvidia-python.env.new <<'EOF'
+cat > /tmp/gateway.env.new <<'EOF'
 NVIDIA_API_KEY_1=new-key-1
+NOUS_API_KEY_1=new-nous-key
+OPENROUTER_API_KEY_1=new-or-key
 ...
 EOF
-sudo mv /tmp/nvidia-python.env.new /opt/wrappers-go/nvidia-python/.env
-sudo chmod 600 /opt/wrappers-go/nvidia-python/.env
+sudo mv /tmp/gateway.env.new /opt/wrappers-go/.env
+sudo chmod 600 /opt/wrappers-go/.env
 ```
 
 ### What Reloads
 
-- API keys (pool re-synced, retired keys finish in-flight)
+- API keys for all three providers (pools re-synced, retired keys finish in-flight)
 - Rate limits, timeouts, base URLs
 - Provider enable/disable
 - `BEARER_TOKEN` (effective next request)
@@ -366,13 +365,13 @@ sudo chmod 600 /opt/wrappers-go/nvidia-python/.env
 
 ```bash
 # Watch logs
-journalctl -u wrapper-nvidia-python -f | grep -i reload
+journalctl -u wrapper-gateway -f | grep -i reload
 
-# Check live keys
-curl -H "Authorization: Bearer $BEARER_TOKEN" http://127.0.0.1:9101/health | jq '.live_keys'
+# Check live keys per provider
+curl -H "Authorization: Bearer $BEARER_TOKEN" http://127.0.0.1:9100/health | jq '.providers'
 
 # Check log file directly
-tail -f /opt/wrappers-go/nvidia-python/nvidia_py.log | grep -i reload
+tail -f /opt/wrappers-go/logs/gateway.log | grep -i reload
 ```
 
 See `docs/runbook/HOT_SWAP.md` for full runbook and 11 acceptance scenarios.
@@ -390,17 +389,6 @@ make test           # go test -count=1 ./...
 make race           # go test -race -count=1 ./...
 make lint           # gofmt + go.mod freeze + archlint (R1-R12)
 make clean          # remove bin/
-
-# Deploy targets (WP25)
-make deploy-lint    # systemd-analyze verify, shellcheck, go vet deploy bins
-make deploy-build   # build check-service-ready
-make deploy-test    # deploy unit tests
-
-# Gates (WP25)
-make gates          # all 9 gates fail-fast
-make gates-soak     # Gate 6 only
-make gates-runtime-e2e  # Gate 1
-# ... other gate targets
 ```
 
 ### Contract Tests
@@ -437,10 +425,10 @@ make scen-diff SHARD=1/8
 
 Nine gates in fixed order, fail-fast:
 
-1. **Runtime E2E** — boot each binary vs mock upstream, exercise 22 streaming modes × 3 surfaces
+1. **Runtime E2E** — boot gateway vs mock upstream, exercise 22 streaming modes × 3 surfaces × 3 providers
 2. **SDK Parse** — OpenAI SDK stream parser on `/v1/responses`
-3/4. **Compatibility Layers** — COMPATIBILITY_LAYER 2 & 3 e2e on all wrappers × 3 surfaces
-5. **Full Matrix** — wrapper × dialect × surface × parameter
+3/4. **Compatibility Layers** — COMPATIBILITY_LAYER 2 & 3 e2e on gateway × 3 surfaces
+5. **Full Matrix** — provider × dialect × surface × parameter
 5b. **Hot-swap Acceptance** — 11 scenarios per provider
 6. **Soak (NFR)** — 15s, concurrency 6, 9 payload modes, thresholds
 7. **Transparency** — no DSML leak, tool calls structured, streams close
@@ -467,7 +455,7 @@ Evidence written to `report/evidence/gates/<UTC>/`.
 | `gateway_response_store_ops_total` | Counter | operation, status |
 | `gateway_model_outcomes_total` | Counter | provider, model, credential_hash, outcome |
 
-NVIDIA also uses SQLite (`metrics.db`), Nous/OpenRouter use JSON snapshot (`metrics-snapshot.json`).
+All providers use JSON snapshot (`metrics-snapshot.json`).
 
 ### Logging
 
@@ -475,7 +463,7 @@ Plain/JSON structured logs via `internal/logx`. Key fields: `request_id`, `provi
 
 ### Health/Readiness Shapes
 
-**NVIDIA `/health`**:
+**Gateway `/health`**:
 ```json
 {
   "status": "ok",
@@ -484,24 +472,26 @@ Plain/JSON structured logs via `internal/logx`. Key fields: `request_id`, `provi
   "git_dirty": false,
   "source_root": "/opt/wrappers-go",
   "pid": 12345,
-  "keys": 5,
-  "available": 3,
-  "live_keys": ["key1...", "key2...", "key3..."],
+  "providers": {
+    "nvidia": {"keys": 5, "available": 3, "live_keys": ["key1...", "key2...", "key3..."]},
+    "nous": {"keys": 3, "available": 2, "live_keys": ["key1...", "key2..."]},
+    "openrouter": {"keys": 2, "available": 2, "live_keys": ["key1...", "key2..."]}
+  },
   "models_cached": 168,
-  "free_only": true,
-  "model_registry": "connected",
   "uptime": 3600
 }
 ```
 
-**NVIDIA `/ready`**:
+**Gateway `/ready`**:
 ```json
 {
   "ready": true,
   "upstream_ok": true,
-  "keys": 5,
-  "available": 3,
-  "models_cached": 168
+  "providers": {
+    "nvidia": {"keys": 5, "available": 3, "models_cached": 56},
+    "nous": {"keys": 3, "available": 2, "models_cached": 42},
+    "openrouter": {"keys": 2, "available": 2, "models_cached": 70}
+  }
 }
 ```
 
@@ -591,6 +581,7 @@ Plain/JSON structured logs via `internal/logx`. Key fields: `request_id`, `provi
 | Write SSE frame | Use `pump.Native` or `pump.Translated` with `sse.Translator` |
 | Add a new route | Add to `httpx.Router` with explicit method set; no catch-all unless designed |
 | Hot-reload a setting | Implement `ApplyFunc` in provider; `envfile.Service` calls it synchronously |
+| Route by model prefix | Extract provider from model string: `strings.SplitN(model, "/", 2)` |
 
 ### Forbidden Patterns
 

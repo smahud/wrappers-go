@@ -1,0 +1,22 @@
+[Unit]
+Description=Wrappers-Go Unified Gateway (port 9100)
+After=network-online.target
+Wants=network-online.target
+PartOf=wrappers-go.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wrappers-go
+Environment=PYTHONPATH=/opt/wrappers-go
+EnvironmentFile=-/opt/wrappers-go/.env
+Environment=LOG_FILE=/opt/wrappers-go/logs/gateway.log
+ExecStartPre=/bin/bash -c 'mkdir -p /opt/wrappers-go/runtime && git -C /opt/wrappers-go rev-parse HEAD > /opt/wrappers-go/runtime/gateway.commit 2>/dev/null || true'
+ExecStart=/opt/wrappers-go/bin/gateway
+Restart=always
+RestartSec=3
+TimeoutStopSec=120
+StandardOutput=append:/opt/wrappers-go/logs/gateway.log
+StandardError=append:/opt/wrappers-go/logs/gateway.log
+
+[Install]
+WantedBy=wrappers-go.target

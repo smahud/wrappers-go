@@ -33,7 +33,7 @@
 
 | Invariant | Description | Design Ref |
 |---|---|---|
-| **Five thin binaries** | No combined gateway. Separate processes: nvidia-python (9101), nous (9102), openrouter (9103), dashboard (9106), model-registry (9200) | D1 |
+| **Unified Gateway (Single Port)** | Single process on port 9100 routes to NVIDIA (9101), Nous (9102), OpenRouter (9103) based on model prefix `nvidia/...`, `nous/...`, `openrouter/...` | D1 |
 | **One proxy core** | `internal/proxy` parameterized by per-provider `Policy` data (plain data + reviewed func fields). No provider interface hierarchy. | D2 |
 | **Raw JSON bodies** | `jsonedit.Obj` — ordered members holding raw bytes. Unknown fields, nulls, big ints, key order survive byte-exact. | D3 |
 | **SSE = push scanner** | `sse.Scanner.Feed([]byte) []Frame` has no goroutine, no channel. Native relay copies chunks, never parses. | D4 |
@@ -77,12 +77,12 @@
 
 | Rule | Requirement |
 |------|-------------|
-| **Only wrappers-go services run** | All 5 services (nvidia-python:9101, nous:9102, openrouter:9103, model-registry:9200, dashboard:9106) + 4 tools |
-| **No Python services from `/root/wrapper`** | All `/root/wrapper` services (nvidia-python, nous, openrouter, model-registry, dashboard) MUST BE STOPPED |
-| **No shared ports** | Ports 9101, 9102, 9103, 9106, 9200 belong EXCLUSIVELY to wrappers-go |
-| **Config ONLY from `.env` files** | Each service reads its own `.env` (copied from `.env.example`). **NEVER read `/root/wrapper/*/.env`** |
+| **Only wrappers-go services run** | Unified gateway (9100), model-registry (9200), dashboard (9106) + 4 tools |
+| **No Python services from `/root/wrapper`** | All `/root/wrapper` services MUST BE STOPPED |
+| **No shared ports** | Ports 9100, 9106, 9200 belong EXCLUSIVELY to wrappers-go |
+| **Config ONLY from `.env` files** | Gateway reads `.env` (copied from `.env.example`). **NEVER read `/root/wrapper/*/.env`** |
 | **No dependency on Python reference** | wrappers-go is independent. No runtime calls, no shared state, no credential sharing with `/root/wrapper` |
-| **Systemd units are wrappers-go only** | `wrapper-nvidia-python.service`, `wrapper-nous.service`, `wrapper-openrouter.service`, `wrapper-model-registry.service`, `wrapper-dashboard.service` |
+| **Systemd units are wrappers-go only** | `wrapper-gateway.service`, `wrapper-model-registry.service`, `wrapper-dashboard.service` |
 
 **Enforcement**: Any agent attempting to start, configure, or reference `/root/wrapper` services VIOLATES this contract.
 
@@ -104,28 +104,31 @@
 
 ### 2.1 Process Topology (D1)
 
-Five independent processes, five thin binaries:
+Three independent processes, three thin binaries:
 
 | Service | Binary | Port | Env File |
 |---|---|---|---|
-| NVIDIA Python | `nvidia-python` | 9101 | `/etc/wrappers-go/nvidia-python/.env` |
-| Nous | `nous` | 9102 | `/etc/wrappers-go/nous/.env` |
-| OpenRouter | `openrouter` | 9103 | `/etc/wrappers-go/openrouter/.env` |
+| Unified Gateway | `gateway` | 9100 | `/etc/wrappers-go/.env` |
 | Dashboard | `dashboard` | 9106 | `/etc/wrappers-go/dashboard/.env` |
 | Model Registry | `model-registry` | 9200 | `/etc/wrappers-go/model-registry/.env` |
 
 Operator tools: `wrapper-scope`, `alert-history`, `loki-push`.
 
-No combined gateway. Shared code via packages, not processes.
+**Model Routing Logic** (in gateway):
+- Request model string parsed: `provider, model := split(model, "/", 2)`
+- `nvidia/*` → NVIDIA policy/pool/upstream
+- `nous/*` → Nous policy/pool/upstream  
+- `openrouter/*` → OpenRouter policy/pool/upstream
+- Unknown prefix → 400 Bad Request
+
+No combined gateway per-provider. Shared code via packages, not processes.
 
 ### 2.2 Package Layout (D2, §2.2)
 
 ```
 github.com/smahud/wrappers-go
 ├── cmd/
-│   ├── nvidia-python/     # thin main
-│   ├── nous/              # thin main
-│   ├── openrouter/        # thin main
+│   ├── gateway/           # unified gateway main
 │   ├── dashboard/         # thin main
 │   ├── model-registry/    # thin main
 │   ├── wrapper-scope/     # CLI tool
@@ -158,14 +161,14 @@ github.com/smahud/wrappers-go
 │   ├── catalogapi/        # WP18: /catalog/*, MCP SSE
 │   ├── ops/               # WP21: alert history, loki push
 │   └── svc/
-│       ├── nvidia/
+│       ├── nvidia/        # NVIDIA provider implementation
 │       │   ├── policy/    # WP16
 │       │   ├── native/    # WP19
 │       │   ├── messages/  # WP20
 │       │   ├── responses/ # WP20
 │       │   └── ops/       # WP21
-│       ├── nous/          # WP22
-│       ├── openrouter/
+│       ├── nous/          # WP22: Nous provider
+│       ├── openrouter/    # WP23: OpenRouter provider
 │       │   ├── mgmt/      # WP15
 │       │   └── *.go       # WP23
 │       ├── registryd/     # WP17
@@ -276,10 +279,10 @@ func Mount(r *httpx.Router, d *proxy.Deps)    // mgmt.Mount takes mgmt.Deps
 
 1. `net/http.Server{ReadHeaderTimeout, IdleTimeout}`; HTTP/1.1 only.
 2. `httpx.Tracker` increments in-flight; `httpx.Recover` converts panics, re-panics `http.ErrAbortHandler`.
-3. Per-wrapper stack preset (AUTH-029) as data.
+3. Gateway stack preset (AUTH-029) as data.
 4. `httpx.Router` exact + `{name:path}` + catch-all; explicit method sets; no implicit HEAD; no slash redirect.
 5. `proxy.Wrap` creates `keypool.Scope`, binds to context, `defer scope.ReleaseAll()`.
-6. Handler: read body → `jsonedit.Parse` → local guards (max_tokens, message shape, FREE_ONLY, call-plan) **before upstream spend** → alias resolution via `model.Local` → `Policy.BodyEdit` → `Core.Do`.
+6. Handler: read body → `jsonedit.Parse` → local guards (max_tokens, message shape, FREE_ONLY, call-plan) **before upstream spend** → **extract provider from model prefix** → alias resolution via `model.Local` → `Policy.BodyEdit` → `Core.Do`.
 7. `Core.Do` returns `*Result` or `*Reply`.
 8. `writeResult`: `*Reply` → write status/body; `*Result` non-stream → buffered; `*Result` stream → `pump.Native` or `pump.Translated`; `defer result.Close()`.
 9. Defers run child-before-parent: pump reader closed, upstream body closed, cancel, lease released, telemetry recorded, registry observation enqueued.
@@ -317,7 +320,7 @@ for attempt := 1; attempt <= Policy.Retry.MaxAttempts(len(keys)); attempt++ {
 
 ### 4.5 Shutdown Lifecycle (WP03, §3.5)
 
-`app.Run(Spec{...})`: SIGTERM/SIGINT → (1) `envfile.Service.Stop()`, (2) `Shutdown(ctx)` bounded by `SHUTDOWN_DRAIN_SEC` (default 30s; Nous hard-coded), (3) timeout → cancel base context, (4) wait tracker (bounded), (5) cancel/join supervisor, (6) `OnStop` reverse: metrics flush, `regclient.Close`, SQLite close → exit code.
+`app.Run(Spec{...})`: SIGTERM/SIGINT → (1) `envfile.Service.Stop()`, (2) `Shutdown(ctx)` bounded by `SHUTDOWN_DRAIN_SEC` (default 30s), (3) timeout → cancel base context, (4) wait tracker (bounded), (5) cancel/join supervisor, (6) `OnStop` reverse: metrics flush, `regclient.Close`, SQLite close → exit code.
 
 ---
 
@@ -449,10 +452,8 @@ L0: status + header allow-list. L1: JSON-semantic equality (id/timestamp normali
 
 ### 11.1 Systemd Units (DEPLOY-008..010)
 
-Five units in `deploy/systemd/`:
-- `wrapper-nvidia-python.service` — `TimeoutStopSec=120`, `Restart=always`, `EnvironmentFile=-/etc/wrappers-go/nvidia-python/.env`, `ExecStartPre` commit marker
-- `wrapper-nous.service` — same pattern, port 9102
-- `wrapper-openrouter.service` — same pattern, port 9103
+Three units in `deploy/systemd/`:
+- `wrapper-gateway.service` — `TimeoutStopSec=120`, `Restart=always`, `EnvironmentFile=-/etc/wrappers-go/.env`, `ExecStartPre` commit marker
 - `wrapper-model-registry.service` — `WorkingDirectory=/opt/wrappers-go`, `MODEL_REGISTRY_DB=/var/lib/wrappers-go/registry-state.db`, `TimeoutStopSec=120`
 - `wrapper-dashboard.service` — `TimeoutStopSec=15`, `Restart=on-failure`, no `EnvironmentFile` in base unit
 
@@ -479,6 +480,8 @@ Go binary at `cmd/check-service-ready`:
 ### 11.4 Production Gates (DEPLOY-044..050, CONTRACT-049, CONTRACT-050)
 
 `make gates` runs 9 gates fail-fast (see §8 above).
+
+Evidence written to `report/evidence/gates/<UTC>/`.
 
 ---
 
@@ -518,10 +521,10 @@ Go binary at `cmd/check-service-ready`:
 
 Nine gates in fixed order, fail-fast (`make gates`):
 
-1. **Runtime E2E** — boot each binary vs mock upstream, exercise 22 streaming modes × 3 surfaces
+1. **Runtime E2E** — boot gateway vs mock upstream, exercise 22 streaming modes × 3 surfaces × 3 providers
 2. **SDK Parse** — OpenAI SDK stream parser on `/v1/responses`
-3. **Compatibility Layers** — COMPATIBILITY_LAYER 2 & 3 e2e on all wrappers × 3 surfaces
-4. **Full Matrix** — wrapper × dialect × surface × parameter
+3. **Compatibility Layers** — COMPATIBILITY_LAYER 2 & 3 e2e on gateway × 3 surfaces
+4. **Full Matrix** — provider × dialect × surface × parameter
 5. **Hot-swap Acceptance** — 11 scenarios per provider
 6. **Soak (NFR)** — 15s, concurrency 6, 9 payload modes, thresholds
 7. **Transparency** — no DSML leak, tool calls structured, streams close
@@ -569,13 +572,13 @@ Evidence written to `report/evidence/gates/<UTC>/`.
 ```bash
 # Copy template: cp .env.example .env (all keys/tokens intentionally empty)
 
-# Global (all services)
+# Global (gateway)
 BEARER_TOKEN=              # required when REQUIRE_AUTH=true
 REQUIRE_AUTH=true
 DISABLE_AUTH=false
 ADMIN_TOKEN=
 LISTEN_HOST=127.0.0.1
-LISTEN_PORT=               # per-service (9101/9102/9103/9106/9200)
+LISTEN_PORT=9100           # unified gateway port
 LOG_LEVEL=INFO
 DATA_DIR=/var/lib/wrappers-go
 SHUTDOWN_DRAIN_SEC=30
@@ -609,41 +612,39 @@ MODEL_REGISTRY_DB=/var/lib/wrappers-go/registry-state.db
 
 # Hot reload
 WRAPPER_SKIP_DOTENV=false
-WRAPPER_ENV_FILE=/etc/wrappers-go/<service>/.env
+WRAPPER_ENV_FILE=/etc/wrappers-go/.env
 ```
 
 ---
 
 ## 16. Health, Readiness, Version Payloads (DEPLOY-033, DEPLOY-034, DEPLOY-035, CONTRACT-007)
 
-### 16.1 `/health` Payload (NVIDIA Example)
+### 16.1 `/health` Payload (Gateway)
 
-All inference services return a JSON object with at minimum these fields. **Field names are literal JSON keys:**
+Gateway returns JSON with minimum these fields:
 
 | Field | Type | Description |
 |---|---|---|
-| `"status"` | string | `"ok"` if available_keys > 0, else `"degraded"` |
+| `"status"` | string | `"ok"` if any provider has available_keys > 0, else `"degraded"` |
 | `"version"` | string | Service version |
 | `"git_commit"` | string | Git commit SHA |
 | `"git_dirty"` | boolean | Whether working tree has uncommitted changes |
 | `"source_root"` | string | Repository root path |
 | `"pid"` | integer | Process ID |
-| `"keys"` | integer | Total configured keys |
-| `"available"` | integer | Available (non-cooled, non-exhausted) keys |
-| `"live_keys"` | array[string] | 6-char prefixes of available keys |
-| `"models_cached"` | integer | Number of models in catalog cache |
-| `"free_only"` | boolean | Whether FREE_ONLY mode is enabled |
-| `"free_policy"` | string | `"provider_inherent_free"` |
-| `"model_registry"` | string | `"connected"` or `"disconnected"` |
-| `"nim_metadata"` | object | NVIDIA-specific metadata (NVIDIA only) |
-| `"build_web_catalog"` | boolean | Whether web catalog was built |
+| `"providers"` | object | Per-provider key status |
+| `"models_cached"` | integer | Total models across all providers |
 | `"uptime"` | integer | Process uptime in seconds |
 
-**Literal field names for programmatic verification:** "status", "version", "git_commit", "git_dirty", "source_root", "pid", "keys", "available", "live_keys", "models_cached", "free_only", "model_registry", "uptime"
+**Literal field names**: "status", "version", "git_commit", "git_dirty", "source_root", "pid", "providers", "models_cached", "uptime"
 
-Additional NVIDIA fields: `keys_blocked`, `in_flight`, 24h metrics summary.
-Nous fields: `port`, `catalog_age_sec`, `catalog_state`, `metrics`.
-OpenRouter fields: `total_429s`, `key_scoped_429s`, `model_scoped_429s`.
+**Providers object**:
+```json
+{
+  "nvidia": {"keys": 5, "available": 3, "live_keys": ["key1...", "key2...", "key3..."]},
+  "nous": {"keys": 3, "available": 2, "live_keys": ["key1...", "key2..."]},
+  "openrouter": {"keys": 2, "available": 2, "live_keys": ["key1...", "key2..."]}
+}
+```
 
 ### 16.2 `/ready` Payload
 
@@ -651,15 +652,17 @@ OpenRouter fields: `total_429s`, `key_scoped_429s`, `model_scoped_429s`.
 {
   "ready": true,
   "upstream_ok": true,
-  "keys": 5,
-  "available": 3,
-  "models_cached": 168
+  "providers": {
+    "nvidia": {"keys": 5, "available": 3, "models_cached": 56},
+    "nous": {"keys": 3, "available": 2, "models_cached": 42},
+    "openrouter": {"keys": 2, "available": 2, "models_cached": 70}
+  }
 }
 ```
 
-**Rule**: HTTP 200 with `ready: false` is NORMAL (healthy process with no keys is not ready). Deploy gates require `ready === true` (boolean true, not string). **The rule is `ready===true`** (exact boolean true). Non-2xx fails. NVIDIA: `ready = available_keys > 0`, `upstream_ok = models_cached > 0`. Nous: `ready = has_credentials`. OpenRouter: `ready = available_keys > 0`. Model Registry: `/health` only (no `/ready`). Dashboard: `/ready` returns `true`.
+**Rule**: HTTP 200 with `ready: false` is NORMAL. Deploy gates require `ready === true` (boolean true, also written as `ready===true`). Non-2xx fails. Gateway: `ready = any provider available_keys > 0`, `upstream_ok = any provider models_cached > 0`. Model Registry: `/health` only (no `/ready`). Dashboard: `/ready` returns `true`.
 
-**Literal field names:** "ready", "upstream_ok"
+**Literal field names**: "ready", "upstream_ok", "providers"
 
 ### 16.3 `/version` Payload
 
@@ -673,8 +676,6 @@ OpenRouter fields: `total_429s`, `key_scoped_429s`, `model_scoped_429s`.
 }
 ```
 
-NVIDIA/Nous: include `pid`. OpenRouter: includes `app: "wrapper-openrouter"`, `upstream: "OpenRouter"`, no `pid`. Also `GET /api/version` returns `{"version": "..."}`.
-
 ---
 
 ## 17. Soak Thresholds (DEPLOY-049, CONTRACT-050)
@@ -684,7 +685,7 @@ Gate 6 soak test (15s, concurrency 6, 9 payload modes) thresholds:
 - **No request failures**: Non-200 responses other than 429 are failures. 429 allowed only if shaped JSON with `error` field and returned promptly. **Literal: "no failures"**.
 - **429 shaped**: 429 responses must be shaped JSON with `error` field. **Literal: "429 shaped"**.
 - **All terminal events present**: Every stream surface must have its terminal event (`message_stop` for Messages, `[DONE]` for Chat, `response.completed`/`response.failed` for Responses). **Literal: "terminal event present"**.
-- **Post-soak health**: `/health` shows `available > 0` and `in_flight == 0` for all `live_keys`. **Literal: "available>0", "in_flight==0"**.
+- **Post-soak health**: `/health` shows `available > 0` and `in_flight == 0` for all `live_keys` per provider. **Literal: "available>0", "in_flight==0"**.
 - **No server log tracebacks**: Clean logs throughout.
 - **RSS growth ≤ 64 MB**: Memory growth bounded. **Literal: "RSS growth", "64 MB"**.
 - **p95 ratio ≤ 5×**: Last-quarter p95 latency ≤ max(0.5s, 5 × first-quarter p95). **Literal: "p95 ratio", "5x"**.
@@ -712,6 +713,7 @@ Behavior implemented once and reused across all providers:
 | `call plans` | Identity resolution, alias expansion, protocol/adapter selection |
 | `identity guard` | Local call-plan validation before upstream spend |
 | `account-scoped model state` | Per-principal model snapshot, capability extraction, context metadata |
+| `model routing` | Extract provider from model prefix (`nvidia/`, `nous/`, `openrouter/`) and dispatch to correct policy/pool |
 
 ---
 
@@ -732,7 +734,7 @@ Behavior implemented once and reused across all providers:
 
 **Known drift** (resolve in favor of code/tests):
 - Header says v3.2 while changelog says v3.3
-- Port table omits dashboard 9106
+- Port table omits gateway 9100
 - Lists 7 gates (runner has 9)
 - Requires GET /dashboard (active wrappers return 410)
 - Lists opencode/blackbox auth for frozen providers
@@ -769,6 +771,7 @@ Behavior implemented once and reused across all providers:
 - [ ] Write SSE via `pump.Native` or `pump.Translated` + `sse.Translator`
 - [ ] Add `// Parity:` header to every new non-test file
 - [ ] Write `TestC_<ID>_<slug>` tests for owned IDs
+- [ ] Route by model prefix: `provider, _ := split(model, "/", 2)`
 
 **Before committing:**
 

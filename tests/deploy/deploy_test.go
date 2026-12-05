@@ -25,12 +25,10 @@ func readFile(relPath string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(projectRoot(), relPath))
 }
 
-// TestC_DEPLOY_008_SystemdUnitsExist verifies all five systemd unit files exist.
+// TestC_DEPLOY_008_SystemdUnitsExist verifies three systemd unit files exist (unified gateway architecture).
 func TestC_DEPLOY_008_SystemdUnitsExist(t *testing.T) {
 	units := []string{
-		"deploy/systemd/wrapper-nvidia-python.service",
-		"deploy/systemd/wrapper-nous.service",
-		"deploy/systemd/wrapper-openrouter.service",
+		"deploy/systemd/wrapper-gateway.service",
 		"deploy/systemd/wrapper-model-registry.service",
 		"deploy/systemd/wrapper-dashboard.service",
 	}
@@ -48,11 +46,9 @@ func TestC_DEPLOY_008_SystemdUnitsExist(t *testing.T) {
 // TestC_DEPLOY_008_SystemdUnitNames verifies unit names follow wrapper-<name>.service pattern.
 func TestC_DEPLOY_008_SystemdUnitNames(t *testing.T) {
 	expected := map[string]string{
-		"nvidia-python":  "wrapper-nvidia-python.service",
-		"nous":           "wrapper-nous.service",
-		"openrouter":     "wrapper-openrouter.service",
-		"model-registry": "wrapper-model-registry.service",
-		"dashboard":      "wrapper-dashboard.service",
+		"gateway":          "wrapper-gateway.service",
+		"model-registry":   "wrapper-model-registry.service",
+		"dashboard":        "wrapper-dashboard.service",
 	}
 
 	for name, expectedUnit := range expected {
@@ -79,9 +75,7 @@ func TestC_DEPLOY_008_SystemdUnitPorts(t *testing.T) {
 		port    string
 		portEnv string
 	}{
-		{"wrapper-nvidia-python.service", "9101", "LISTEN_PORT"},
-		{"wrapper-nous.service", "9102", "LISTEN_PORT"},
-		{"wrapper-openrouter.service", "9103", "LISTEN_PORT"},
+		{"wrapper-gateway.service", "9100", "LISTEN_PORT"},
 		{"wrapper-model-registry.service", "9200", "MODEL_REGISTRY_PORT"},
 		{"wrapper-dashboard.service", "9106", "LISTEN_PORT"},
 	}
@@ -177,9 +171,7 @@ func TestC_DEPLOY_010_DashboardUnit(t *testing.T) {
 // Dashboard unit does NOT have it (matching Python reference).
 func TestC_DEPLOY_014_CommitMarker(t *testing.T) {
 	unitsWithMarker := []string{
-		"deploy/systemd/wrapper-nvidia-python.service",
-		"deploy/systemd/wrapper-nous.service",
-		"deploy/systemd/wrapper-openrouter.service",
+		"deploy/systemd/wrapper-gateway.service",
 		"deploy/systemd/wrapper-model-registry.service",
 	}
 	unitWithoutMarker := "deploy/systemd/wrapper-dashboard.service"
@@ -229,9 +221,7 @@ func TestC_DEPLOY_012_EnvironmentFiles(t *testing.T) {
 		envFile    string
 		shouldHave bool
 	}{
-		{"deploy/systemd/wrapper-nvidia-python.service", "/opt/wrappers-go/nvidia-python/.env", true},
-		{"deploy/systemd/wrapper-nous.service", "/opt/wrappers-go/nous/.env", true},
-		{"deploy/systemd/wrapper-openrouter.service", "/opt/wrappers-go/openrouter/.env", true},
+		{"deploy/systemd/wrapper-gateway.service", "/opt/wrappers-go/.env", true},
 		{"deploy/systemd/wrapper-model-registry.service", "/opt/wrappers-go/model-registry/.env", true},
 		{"deploy/systemd/wrapper-dashboard.service", "/opt/wrappers-go/dashboard/.env", false}, // Python reference has no EnvironmentFile in base unit
 	}
@@ -408,12 +398,8 @@ func TestC_DEPLOY_033_HealthPayloadShape(t *testing.T) {
 		`"git_dirty"`,
 		`"source_root"`,
 		`"pid"`,
-		`"keys"`,
-		`"available"`,
-		`"live_keys"`,
+		`"providers"`,
 		`"models_cached"`,
-		`"free_only"`,
-		`"model_registry"`,
 		`"uptime"`,
 	}
 
@@ -434,6 +420,7 @@ func TestC_DEPLOY_034_ReadyPayloadShape(t *testing.T) {
 	requiredFields := []string{
 		`"ready"`,
 		`"upstream_ok"`,
+		`"providers"`,
 	}
 
 	for _, field := range requiredFields {
@@ -629,7 +616,7 @@ func TestC_DEPLOY_060_DocDrift(t *testing.T) {
 	}
 }
 
-// TestC_CONTRACT_003_ProcessModel verifies five-process model.
+// TestC_CONTRACT_003_ProcessModel verifies three-process model (unified gateway architecture).
 func TestC_CONTRACT_003_ProcessModel(t *testing.T) {
 	content, err := readFile("CONTRACT.md")
 	if err != nil {
@@ -637,9 +624,7 @@ func TestC_CONTRACT_003_ProcessModel(t *testing.T) {
 	}
 
 	services := []string{
-		"nvidia-python",
-		"nous",
-		"openrouter",
+		"gateway",
 		"dashboard",
 		"model-registry",
 	}
@@ -650,9 +635,9 @@ func TestC_CONTRACT_003_ProcessModel(t *testing.T) {
 		}
 	}
 
-	// Should mention five thin binaries
-	if !strings.Contains(string(content), "five thin binaries") && !strings.Contains(string(content), "five independent processes") {
-		t.Error("CONTRACT.md should document five-process model")
+	// Should mention unified gateway / three-process model
+	if !strings.Contains(string(content), "unified gateway") && !strings.Contains(string(content), "three-process model") && !strings.Contains(string(content), "three independent processes") {
+		t.Error("CONTRACT.md should document three-process model")
 	}
 }
 
