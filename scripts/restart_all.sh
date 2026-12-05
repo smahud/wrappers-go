@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# restart_all.sh — restart all wrappers-go services via systemd
+# restart_all.sh — restart the unified wrappers-go service via systemd
 
 set -euo pipefail
 
@@ -16,45 +16,32 @@ log_info() { echo -e "${GREEN}[INFO]${NC} $*"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $*"; }
 
-SERVICES=(
-    "wrapper-model-registry.service"
-    "wrapper-nvidia-python.service"
-    "wrapper-nous.service"
-    "wrapper-openrouter.service"
-    "wrapper-dashboard.service"
-)
+SERVICE="wrappers-go.service"
 
 main() {
-    log_info "Restarting all wrappers-go services..."
+    log_info "Restarting unified wrappers-go service..."
 
-    # Stop in reverse order (dashboard first, registry last)
-    for ((i=${#SERVICES[@]}-1; i>=0; i--)); do
-        svc="${SERVICES[i]}"
-        log_info "Stopping $svc..."
-        systemctl --user stop "$svc" 2>&1 || log_warn "Stop failed for $svc (may not be running)"
-    done
+    log_info "Stopping $SERVICE..."
+    systemctl stop "$SERVICE" 2>&1 || log_warn "Stop failed for $SERVICE (may not be running)"
 
-    # Start in order (registry first, dashboard last)
-    for svc in "${SERVICES[@]}"; do
-        log_info "Starting $svc..."
-        if systemctl --user start "$svc"; then
-            log_info "✅ $svc started"
-        else
-            log_error "❌ $svc failed to start"
-            exit 1
-        fi
-    done
+    log_info "Starting $SERVICE..."
+    if systemctl start "$SERVICE"; then
+        log_info "✅ $SERVICE started"
+    else
+        log_error "❌ $SERVICE failed to start"
+        exit 1
+    fi
 
-    # Wait a moment for services to be ready
-    log_info "Waiting for services to stabilize..."
+    # Wait a moment for service to be ready
+    log_info "Waiting for service to stabilize..."
     sleep 3
 
     # Verify
-    log_info "Verifying services..."
+    log_info "Verifying service..."
     if "$PROJECT_DIR/scripts/check_services.sh"; then
-        log_info "All services restarted successfully!"
+        log_info "Unified service restarted successfully!"
     else
-        log_error "Some services failed verification"
+        log_error "Service failed verification"
         exit 1
     fi
 }

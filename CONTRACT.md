@@ -33,7 +33,7 @@
 
 | Invariant | Description | Design Ref |
 |---|---|---|
-| **Unified Gateway (Single Port)** | Single process on port 9100 routes to NVIDIA (9101), Nous (9102), OpenRouter (9103) based on model prefix `nvidia/...`, `nous/...`, `openrouter/...` | D1 |
+| **Unified Gateway (Single Port)** | Single process on port 9900 routes to NVIDIA, Nous, OpenRouter based on model prefix `nvidia/...`, `nous/...`, `openrouter/...`. Dashboard and model-registry are embedded in the same process. | D1 |
 | **One proxy core** | `internal/proxy` parameterized by per-provider `Policy` data (plain data + reviewed func fields). No provider interface hierarchy. | D2 |
 | **Raw JSON bodies** | `jsonedit.Obj` — ordered members holding raw bytes. Unknown fields, nulls, big ints, key order survive byte-exact. | D3 |
 | **SSE = push scanner** | `sse.Scanner.Feed([]byte) []Frame` has no goroutine, no channel. Native relay copies chunks, never parses. | D4 |
@@ -77,12 +77,12 @@
 
 | Rule | Requirement |
 |------|-------------|
-| **Only wrappers-go services run** | Unified gateway (9100), model-registry (9200), dashboard (9106) + 4 tools |
-| **No Python services from `/root/wrapper`** | All `/root/wrapper` services MUST BE STOPPED |
-| **No shared ports** | Ports 9100, 9106, 9200 belong EXCLUSIVELY to wrappers-go |
+| **Only wrappers-go service runs** | Single unified service (port 9900) serving all providers + dashboard + registry |
+| **No Python services from `/root/wrapper`** | All `/root/wrapper` services MUST BE STOPPED and disabled |
+| **No shared ports** | Port 9900 (unified gateway) belongs EXCLUSIVELY to wrappers-go; port 9100 is owned by model-fetcher MCP and is untouched |
 | **Config ONLY from `.env` files** | Gateway reads `.env` (copied from `.env.example`). **NEVER read `/root/wrapper/*/.env`** |
 | **No dependency on Python reference** | wrappers-go is independent. No runtime calls, no shared state, no credential sharing with `/root/wrapper` |
-| **Systemd units are wrappers-go only** | `wrapper-gateway.service`, `wrapper-model-registry.service`, `wrapper-dashboard.service` |
+| **Systemd unit is wrappers-go only** | `wrappers-go.service` (single unit, autostart on boot) |
 
 **Enforcement**: Any agent attempting to start, configure, or reference `/root/wrapper` services VIOLATES this contract.
 
@@ -104,15 +104,13 @@
 
 ### 2.1 Process Topology (D1)
 
-Three independent processes, three thin binaries:
+Single process, single binary (single process unified service):
 
 | Service | Binary | Port | Env File |
 |---|---|---|---|
-| Unified Gateway | `gateway` | 9100 | `/etc/wrappers-go/.env` |
-| Dashboard | `dashboard` | 9106 | `/etc/wrappers-go/dashboard/.env` |
-| Model Registry | `model-registry` | 9200 | `/etc/wrappers-go/model-registry/.env` |
+| Unified Gateway | `wrappers-go` | 9900 | `/etc/wrappers-go/.env` |
 
-Operator tools: `wrapper-scope`, `alert-history`, `loki-push`.
+Operator tools: `wrapper-scope`, `alert-history`, `loki-push`, `check-service-ready`.
 
 **Model Routing Logic** (in gateway):
 - Request model string parsed: `provider, model := split(model, "/", 2)`
@@ -121,19 +119,22 @@ Operator tools: `wrapper-scope`, `alert-history`, `loki-push`.
 - `openrouter/*` → OpenRouter policy/pool/upstream
 - Unknown prefix → 400 Bad Request
 
-No combined gateway per-provider. Shared code via packages, not processes.
+Dashboard and model-registry are embedded in the unified gateway process:
+- Dashboard served at `/` and `/api/*`
+- Model registry served at `/registry/*`
+
+No separate per-provider processes. All providers mounted in-process.
 
 ### 2.2 Package Layout (D2, §2.2)
 
 ```
 github.com/smahud/wrappers-go
 ├── cmd/
-│   ├── gateway/           # unified gateway main
-│   ├── dashboard/         # thin main
-│   ├── model-registry/    # thin main
+│   ├── wrappers-go/       # unified gateway main
 │   ├── wrapper-scope/     # CLI tool
 │   ├── alert-history/     # CLI tool
-│   └── loki-push/         # CLI tool
+│   ├── loki-push/         # CLI tool
+│   └── check-service-ready/ # readiness probe
 ├── internal/
 │   ├── jsonedit/          # WP01: ordered raw JSON object
 │   ├── sse/               # WP01: push scanner, Translator
@@ -160,6 +161,7 @@ github.com/smahud/wrappers-go
 │   ├── proxy/             # WP16: Policy, Core.Do, Result/Reply
 │   ├── catalogapi/        # WP18: /catalog/*, MCP SSE
 │   ├── ops/               # WP21: alert history, loki push
+│   ├── gateway/           # unified gateway routing
 │   └── svc/
 │       ├── nvidia/        # NVIDIA provider implementation
 │       │   ├── policy/    # WP16
@@ -171,8 +173,8 @@ github.com/smahud/wrappers-go
 │       ├── openrouter/    # WP23: OpenRouter provider
 │       │   ├── mgmt/      # WP15
 │       │   └── *.go       # WP23
-│       ├── registryd/     # WP17
-│       └── dashboardd/    # WP14
+│       ├── registryd/     # WP17 (embedded)
+│       └── dashboardd/    # WP14 (embedded)
 ├── tools/                 # archlint, contractcov, refcopy, wrapperdiff, scengen
 ├── tests/
 │   ├── scenarios/<WP>/    # per-WP scenario files

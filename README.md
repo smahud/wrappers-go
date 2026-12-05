@@ -33,7 +33,7 @@ This project has **strict architectural invariants** that must never be violated
 
 | Principle | What It Means | Design Ref |
 |-----------|---------------|------------|
-| **Unified Gateway (Single Port)** | Single process on one port (default 9100) routes requests to NVIDIA, Nous, OpenRouter based on model prefix (`nvidia/...`, `nous/...`, `openrouter/...`). | D1 |
+| **Unified Gateway (Single Port)** | Single process on one port (default 9900) routes requests to NVIDIA, Nous, OpenRouter based on model prefix (`nvidia/...`, `nous/...`, `openrouter/...`). | D1 |
 | **One shared proxy core** | `internal/proxy` parameterized by per-provider `Policy` data (plain data + reviewed func fields). No provider interface hierarchy. | D2 |
 | **Raw JSON bodies** | `jsonedit.Obj` — insertion-ordered members holding raw bytes. Native paths edit only named fields; forward rest byte-exact. | D3 |
 | **SSE = push scanner + byte relay** | `sse.Scanner.Feed([]byte) []Frame` has no goroutine, no channel. Native streams copied chunk-by-chunk, never parsed. | D4 |
@@ -81,12 +81,12 @@ These are **intentional behavioural quirks** from the Python reference. The diff
 
 | Rule | Requirement |
 |------|-------------|
-| **Only wrappers-go services run** | Unified gateway (port 9100) + model-registry (9200) + dashboard (9106) + 4 tools (wrapper-scope, alert-history, loki-push, check-service-ready) |
-| **No Python services from `/root/wrapper`** | All `/root/wrapper` services MUST BE STOPPED |
-| **No shared ports** | Port 9100 (gateway), 9106 (dashboard), 9200 (model-registry) belong EXCLUSIVELY to wrappers-go |
+| **Only wrappers-go service runs** | Single unified service (port 9900) serving all providers + dashboard + registry |
+| **No Python services from `/root/wrapper`** | All `/root/wrapper` services MUST BE STOPPED and disabled |
+| **No shared ports** | Port 9900 (unified gateway) belongs EXCLUSIVELY to wrappers-go; 9100 is owned by model-fetcher MCP and is untouched |
 | **Config ONLY from `.env` files** | Gateway reads `.env` (copied from `.env.example`). **NEVER read `/root/wrapper/*/.env`** |
 | **No dependency on Python reference** | wrappers-go is independent. No runtime calls, no shared state, no credential sharing with `/root/wrapper` |
-| **Systemd units are wrappers-go only** | `wrapper-gateway.service`, `wrapper-model-registry.service`, `wrapper-dashboard.service` |
+| **Systemd unit is wrappers-go only** | `wrappers-go.service` (single unit, autostart on boot) |
 
 **Enforcement**: Any agent attempting to start, configure, or reference `/root/wrapper` services VIOLATES this contract.
 
@@ -96,7 +96,7 @@ These are **intentional behavioural quirks** from the Python reference. The diff
 
 ### Unified Gateway Architecture
 
-**Single process, single port (9100)** that routes requests based on model prefix:
+**Single process, single port (9900)** that routes requests based on model prefix:
 
 | Model Prefix | Routed To | Upstream |
 |---|---|---|
@@ -115,11 +115,11 @@ Examples:
 
 | Service | Binary | Port | Env File | Description |
 |---|---|---|---|---|
-| Unified Gateway | `gateway` | 9100 | `<project-dir>/.env` | Single entry point routing to NVIDIA/Nous/OpenRouter |
-| Dashboard | `dashboard` | 9106 | (none in base unit) | Unified read-only dashboard |
-| Model Registry | `model-registry` | 9200 | `<project-dir>/model-registry/.env` | Internal model registry (call plans, catalog sync) |
+| Unified Gateway | `wrappers-go` | 9900 | `<project-dir>/.env` | Single entry point: NVIDIA/Nous/OpenRouter + Dashboard + Registry |
+| Dashboard | (embedded) | 9900 | — | Read-only dashboard at `/` and `/api/*` |
+| Model Registry | (embedded) | 9900 | — | Internal model registry at `/registry/*` |
 
-Operator tools: `wrapper-scope` (scope CLI), `alert-history` (alert processor), `loki-push` (Loki log shipper).
+Operator tools: `wrapper-scope` (scope CLI), `alert-history` (alert processor), `loki-push` (Loki log shipper), `check-service-ready` (readiness probe).
 
 **Frozen providers** (metadata only in `wrappers.json`): `blackbox` (port 9104), `opencode` (port 9105).
 **Excluded**: `coarena` (removed entirely per owner decision).
@@ -142,9 +142,7 @@ make build
 ```
 
 Binaries placed in `./bin/`:
-- `bin/gateway`
-- `bin/dashboard`
-- `bin/model-registry`
+- `bin/wrappers-go`
 - `bin/wrapper-scope`
 - `bin/alert-history`
 - `bin/loki-push`
@@ -153,24 +151,18 @@ Binaries placed in `./bin/`:
 ### Install (Production)
 
 ```bash
-# As root (installs systemd units, renders paths, bootstraps .env)
+# As root (installs systemd unit, renders paths, bootstraps .env)
 sudo ./install.sh
 
-# Check status of all services
+# Check status of the unified service
 ./install.sh --status
 ```
 
 ### Run Manually (Development)
 
 ```bash
-# Terminal 1: Model registry (required dependency)
-./bin/model-registry
-
-# Terminal 2: Unified Gateway (single port for all providers)
-./bin/gateway
-
-# Terminal 3: Dashboard
-./bin/dashboard
+# Single command: Unified Gateway (all providers + dashboard + registry)
+./bin/wrappers-go
 ```
 
 The gateway reads its `.env` from working directory (or `WRAPPER_ENV_FILE`).
@@ -184,7 +176,7 @@ The gateway reads its `.env` from working directory (or `WRAPPER_ENV_FILE`).
 | Variable | Default | Description |
 |---|---|---|
 | `LISTEN_HOST` | `127.0.0.1` | Bind address |
-| `LISTEN_PORT` | `9100` | Unified gateway listen port |
+| `LISTEN_PORT` | `9900` | Unified gateway listen port |
 | `BEARER_TOKEN` | *required* | Client auth token (fail-closed when `REQUIRE_AUTH=true`) |
 | `ADMIN_TOKEN` | *required* | Admin endpoint token |
 | `REQUIRE_AUTH` | `true` | Fail-closed auth |

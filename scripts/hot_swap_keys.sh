@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# hot_swap_keys.sh — safely rotate API keys for a service via atomic .env replace
+# hot_swap_keys.sh — safely rotate API keys for the unified wrappers-go service via atomic .env replace
 
 set -euo pipefail
 
@@ -15,51 +15,36 @@ log_error() { echo -e "${RED}[ERROR]${NC} $*"; }
 
 usage() {
     cat <<EOF
-Usage: $0 <service> <key_var> <new_key>
+Usage: $0 <key_var> <new_key>
 
-Services: nvidia-python, nous, openrouter
-Key vars: NVIDIA_API_KEY_1, NOUS_API_KEY_1, OPENROUTER_API_KEY_1 (etc.)
+Key vars (examples):
+  NVIDIA_API_KEY_1, NVIDIA_API_KEY_2, ...
+  NOUS_API_KEY_1, NOUS_API_KEY_2, ...
+  OPENROUTER_API_KEY_1, OPENROUTER_API_KEY_2, ...
 
 Example:
-  $0 nvidia-python NVIDIA_API_KEY_1 nvapi-newkey123
-  $0 nous NOUS_API_KEY_1 nous_newkey456
-  $0 openrouter OPENROUTER_API_KEY_1 sk-or-v1-newkey789
+  $0 NVIDIA_API_KEY_1 nvapi-newkey123
+  $0 NOUS_API_KEY_1 nous_newkey456
+  $0 OPENROUTER_API_KEY_1 sk-or-v1-newkey789
 
 This script:
 1. Reads current .env
 2. Updates the specified key variable
-3. Atomically replaces .env (triggers hot-swap)
+3. Atomically replaces .env (triggers hot-swap via fsnotify)
 4. Verifies the new key appears in /health live_keys
 EOF
     exit 1
 }
 
-SERVICE="${1:-}"
-KEY_VAR="${2:-}"
-NEW_KEY="${3:-}"
+KEY_VAR="${1:-}"
+NEW_KEY="${2:-}"
 
-if [ -z "$SERVICE" ] || [ -z "$KEY_VAR" ] || [ -z "$NEW_KEY" ]; then
+if [ -z "$KEY_VAR" ] || [ -z "$NEW_KEY" ]; then
     usage
 fi
 
-case "$SERVICE" in
-    nvidia-python)
-        ENV_FILE="/etc/wrappers-go/nvidia-python/.env"
-        HEALTH_URL="http://127.0.0.1:9101/health"
-        ;;
-    nous)
-        ENV_FILE="/etc/wrappers-go/nous/.env"
-        HEALTH_URL="http://127.0.0.1:9102/health"
-        ;;
-    openrouter)
-        ENV_FILE="/etc/wrappers-go/openrouter/.env"
-        HEALTH_URL="http://127.0.0.1:9103/health"
-        ;;
-    *)
-        log_error "Unknown service: $SERVICE"
-        usage
-        ;;
-esac
+ENV_FILE="/etc/wrappers-go/.env"
+HEALTH_URL="http://127.0.0.1:9900/health"
 
 if [ ! -f "$ENV_FILE" ]; then
     log_error "Env file not found: $ENV_FILE"
@@ -103,9 +88,9 @@ for i in {1..10}; do
     fi
 done
 
-# Verify new key appears (check for prefix in live_keys)
+# Verify new key appears (check for prefix in live_keys for all providers)
 log_info "Verifying key rotation..."
-LIVE_KEYS=$(curl -sf "$HEALTH_URL" | jq -r '.live_keys[]?' 2>/dev/null || echo "")
+LIVE_KEYS=$(curl -sf "$HEALTH_URL" | jq -r '.providers | to_entries[] | .value.live_keys[]?' 2>/dev/null || echo "")
 
 if echo "$LIVE_KEYS" | grep -q "${NEW_KEY:0:6}"; then
     log_info "✅ New key detected in live_keys (prefix: ${NEW_KEY:0:6}...)"
@@ -114,4 +99,4 @@ else
     log_info "Current live_keys: $LIVE_KEYS"
 fi
 
-log_info "Hot-swap complete for $SERVICE ($KEY_VAR)"
+log_info "Hot-swap complete for $KEY_VAR"

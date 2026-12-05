@@ -15,7 +15,7 @@ VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo de
 COMMIT    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS   ?= -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.buildTime=$(BUILD_TIME)
-CMDS      := nvidia-python nous openrouter dashboard model-registry wrapper-scope alert-history loki-push check-service-ready
+CMDS      := wrappers-go nvidia-python nous openrouter dashboard model-registry wrapper-scope alert-history loki-push check-service-ready
 
 # R1: the toolchain is go1.19.x only; refuse anything else early.
 .PHONY: check-go

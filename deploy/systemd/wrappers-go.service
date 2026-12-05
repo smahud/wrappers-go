@@ -1,0 +1,22 @@
+[Unit]
+Description=Wrappers-Go Unified Service (port 9900)
+After=network-online.target
+Wants=network-online.target
+PartOf=wrappers-go.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wrappers-go
+Environment=PYTHONPATH=/opt/wrappers-go
+EnvironmentFile=-/opt/wrappers-go/.env
+Environment=LOG_FILE=/opt/wrappers-go/logs/wrappers-go.log
+ExecStartPre=/bin/bash -c 'mkdir -p /opt/wrappers-go/runtime /opt/wrappers-go/logs && git -C /opt/wrappers-go rev-parse HEAD > /opt/wrappers-go/runtime/wrappers-go.commit 2>/dev/null || true'
+ExecStart=/opt/wrappers-go/bin/wrappers-go
+Restart=always
+RestartSec=3
+TimeoutStopSec=120
+StandardOutput=append:/opt/wrappers-go/logs/wrappers-go.log
+StandardError=append:/opt/wrappers-go/logs/wrappers-go.log
+
+[Install]
+WantedBy=multi-user.target wrappers-go.target

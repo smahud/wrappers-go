@@ -5,9 +5,11 @@ on:
     tags:
       - 'v*'
 
+# Go 1.19.x is frozen by archlint R1; CGO is needed by go-sqlite3.
 env:
-  GO_VERSION: '1.23'
+  GO_VERSION: '1.19.8'
   GOPROXY: https://proxy.golang.org
+  CGO_ENABLED: '1'
 
 jobs:
   release:
@@ -28,25 +30,30 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
+      - name: Ensure CGO compiler is available
+        run: command -v gcc >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq gcc; }
+
       - name: Download dependencies
         run: go mod download
 
       - name: Run tests
         run: |
-          go test -timeout 90s -race -count=1 ./internal/...
-          go test -timeout 120s -race -count=1 ./tests/...
+          go test -timeout 30m -race -count=1 ./internal/...
+          go test -timeout 30m -race -count=1 ./tests/...
+        env:
+          WRAPPER_SKIP_DOTENV: "true"
 
-      - name: Build binaries
+      # Only linux/amd64 is built: go-sqlite3 uses CGO, which cannot be
+      # cross-compiled to arm64 here without an aarch64 cross toolchain.
+      # The unified entrypoint is ./cmd/wrappers-go -> bin/wrappers-go.
+      - name: Build binaries (linux/amd64, CGO enabled)
         run: |
-          mkdir -p dist
-          # Linux AMD64
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go build -ldflags="-s -w" -o dist/wrappers-go-linux-amd64 ./cmd/wrappers
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go build -ldflags="-s -w" -o dist/wrappers-dashboard-linux-amd64 ./cmd/dashboard
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=1 go build -ldflags="-s -w" -o dist/wrappers-model-registry-linux-amd64 ./cmd/model-registry
-          # Linux ARM64
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=1 go build -ldflags="-s -w" -o dist/wrappers-go-linux-arm64 ./cmd/wrappers
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=1 go build -ldflags="-s -w" -o dist/wrappers-dashboard-linux-arm64 ./cmd/dashboard
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=1 go build -ldflags="-s -w" -o dist/wrappers-model-registry-linux-arm64 ./cmd/model-registry
+          mkdir -p dist bin
+          make build
+          go build -ldflags="-s -w" -o bin/wrappers-go ./cmd/wrappers-go
+          for b in wrappers-go dashboard model-registry wrapper-scope nvidia-python nous openrouter alert-history loki-push check-service-ready; do
+            if [ -f "bin/$b" ]; then cp "bin/$b" "dist/$b-linux-amd64"; fi
+          done
 
       - name: Create checksums
         run: |
@@ -84,11 +91,12 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=ref,event=tag
 
-      - name: Build and push multi-arch
+      # amd64 only for the same CGO reason as the binary build above.
+      - name: Build and push image
         uses: docker/build-push-action@v5
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

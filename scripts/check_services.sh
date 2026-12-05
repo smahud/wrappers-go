@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check_services.sh — verify all wrappers-go services are healthy
+# check_services.sh — verify the unified wrappers-go service is healthy
 
 set -euo pipefail
 
@@ -39,40 +39,20 @@ check_service() {
 main() {
     local failed=0
 
-    echo "=== wrappers-go Service Health Check ==="
+    echo "=== wrappers-go Unified Service Health Check ==="
     echo
 
-    # Model registry (check first as dependency)
-    if ! check_service "model-registry" "http://127.0.0.1:9200" "/etc/wrappers-go/model-registry/.env" "true"; then
-        failed=1
-    fi
-
-    # NVIDIA
-    if ! check_service "nvidia-python" "http://127.0.0.1:9101" "/etc/wrappers-go/nvidia-python/.env" "false"; then
-        failed=1
-    fi
-
-    # Nous
-    if ! check_service "nous" "http://127.0.0.1:9102" "/etc/wrappers-go/nous/.env" "false"; then
-        failed=1
-    fi
-
-    # OpenRouter
-    if ! check_service "openrouter" "http://127.0.0.1:9103" "/etc/wrappers-go/openrouter/.env" "false"; then
-        failed=1
-    fi
-
-    # Dashboard
-    if ! check_service "dashboard" "http://127.0.0.1:9106" "/etc/wrappers-go/dashboard/.env" "false"; then
+    # Unified gateway (includes all providers, dashboard, registry)
+    if ! check_service "wrappers-go" "http://127.0.0.1:9900" "${PROJECT_DIR}/.env" "false"; then
         failed=1
     fi
 
     echo
     if [ $failed -eq 0 ]; then
-        log_info "All services healthy!"
+        log_info "Unified service healthy!"
         exit 0
     else
-        log_error "Some services failed health check"
+        log_error "Unified service failed health check"
         exit 1
     fi
 }

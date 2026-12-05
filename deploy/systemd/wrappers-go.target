@@ -1,7 +1,7 @@
 [Unit]
 Description=Wrappers-Go Services Target
-Requires=wrapper-model-registry.service wrapper-nvidia-python.service wrapper-nous.service wrapper-openrouter.service wrapper-dashboard.service
-After=wrapper-model-registry.service wrapper-nvidia-python.service wrapper-nous.service wrapper-openrouter.service wrapper-dashboard.service
+Requires=wrappers-go.service
+After=wrappers-go.service
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target

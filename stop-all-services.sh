@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# stop-all-services.sh — Stop all wrappers-go production services
+# stop-all-services.sh — Stop the unified wrappers-go service
 
 set -euo pipefail
 
@@ -7,38 +7,36 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_DIR="${PROJECT_DIR}/logs"
 
 echo "========================================="
-echo "Stopping Wrappers-Go Production Services"
+echo "Stopping Wrappers-Go Unified Service"
 echo "========================================="
 echo ""
 
-# Kill processes by PID files
-for pid_file in "${LOG_DIR}"/*.pid; do
-    if [ -f "${pid_file}" ]; then
-        pid=$(cat "${pid_file}" 2>/dev/null || echo "")
-        if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
-            service=$(basename "${pid_file}" .pid)
-            echo "Stopping ${service} (PID: ${pid})..."
-            kill "${pid}" 2>/dev/null || true
-            # Wait for graceful shutdown
-            for i in {1..10}; do
-                if ! kill -0 "${pid}" 2>/dev/null; then
-                    break
-                fi
-                sleep 1
-            done
-            # Force kill if still running
-            if kill -0 "${pid}" 2>/dev/null; then
-                echo "  Force killing ${service}..."
-                kill -9 "${pid}" 2>/dev/null || true
+# Kill process by PID file
+pid_file="${LOG_DIR}/wrappers-go.pid"
+if [ -f "${pid_file}" ]; then
+    pid=$(cat "${pid_file}" 2>/dev/null || echo "")
+    if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
+        echo "Stopping wrappers-go (PID: ${pid})..."
+        kill "${pid}" 2>/dev/null || true
+        # Wait for graceful shutdown
+        for i in {1..10}; do
+            if ! kill -0 "${pid}" 2>/dev/null; then
+                break
             fi
+            sleep 1
+        done
+        # Force kill if still running
+        if kill -0 "${pid}" 2>/dev/null; then
+            echo "  Force killing wrappers-go..."
+            kill -9 "${pid}" 2>/dev/null || true
         fi
-        rm -f "${pid_file}"
     fi
-done
+    rm -f "${pid_file}"
+fi
 
-# Also kill any remaining wrapper processes
-pkill -f "bin/nvidia-python|bin/nous|bin/openrouter|bin/model-registry|bin/dashboard" 2>/dev/null || true
+# Also kill any remaining wrappers-go processes
+pkill -f "bin/wrappers-go" 2>/dev/null || true
 
 echo ""
-echo "✓ All services stopped"
+echo "✓ Unified service stopped"
 echo ""

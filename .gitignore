@@ -42,6 +42,12 @@ README.md.new
 fix_*.py
 *.log
 
+# Editor swap/backup files (must never be committed)
+*.swp
+*.swo
+*.swn
+*~
+
 # ============================================================
 # core v2 (WP00)
 # ============================================================
