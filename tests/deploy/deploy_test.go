@@ -46,9 +46,9 @@ func TestC_DEPLOY_008_SystemdUnitsExist(t *testing.T) {
 // TestC_DEPLOY_008_SystemdUnitNames verifies unit names follow wrapper-<name>.service pattern.
 func TestC_DEPLOY_008_SystemdUnitNames(t *testing.T) {
 	expected := map[string]string{
-		"gateway":          "wrapper-gateway.service",
-		"model-registry":   "wrapper-model-registry.service",
-		"dashboard":        "wrapper-dashboard.service",
+		"gateway":        "wrapper-gateway.service",
+		"model-registry": "wrapper-model-registry.service",
+		"dashboard":      "wrapper-dashboard.service",
 	}
 
 	for name, expectedUnit := range expected {
