@@ -15,8 +15,8 @@ func readFile(path string) ([]byte, error) {
 // TestC_DEPLOY_008_UnitFiles verifies systemd unit files exist and are valid.
 func TestC_DEPLOY_008_UnitFiles(t *testing.T) {
 	units := []struct {
-		path      string
-		sections  []string
+		path     string
+		sections []string
 	}{
 		{"deploy/systemd/wrappers-go.service", []string{"[Unit]", "[Service]", "[Install]"}},
 		{"deploy/systemd/wrappers-go.target", []string{"[Unit]", "[Install]"}},
