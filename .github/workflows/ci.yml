@@ -118,6 +118,10 @@ jobs:
       - name: Ensure CGO compiler is available
         run: command -v gcc >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq gcc; }
 
+      # Create legacy reference root for GuardReference test (differential tooling needs it)
+      - name: Create legacy reference root
+        run: sudo mkdir -p /root/wrapper
+
       - name: Download dependencies
         run: go mod download
 
@@ -152,6 +156,10 @@ jobs:
       - name: Ensure CGO compiler is available
         run: command -v gcc >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq gcc; }
 
+      # Create legacy reference root for GuardReference test
+      - name: Create legacy reference root
+        run: sudo mkdir -p /root/wrapper
+
       - name: Download dependencies
         run: go mod download
 
@@ -176,6 +184,10 @@ jobs:
 
       - name: Ensure CGO compiler is available
         run: command -v gcc >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq gcc; }
+
+      # Create legacy reference root for GuardReference test
+      - name: Create legacy reference root
+        run: sudo mkdir -p /root/wrapper
 
       - name: Download dependencies
         run: go mod download
@@ -202,6 +214,10 @@ jobs:
       - name: Ensure CGO compiler is available
         run: command -v gcc >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq gcc; }
 
+      # Create legacy reference root for GuardReference test
+      - name: Create legacy reference root
+        run: sudo mkdir -p /root/wrapper
+
       - name: Download dependencies
         run: go mod download
 
@@ -226,6 +242,10 @@ jobs:
 
       - name: Ensure CGO compiler is available
         run: command -v gcc >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq gcc; }
+
+      # Create legacy reference root for GuardReference test
+      - name: Create legacy reference root
+        run: sudo mkdir -p /root/wrapper
 
       - name: Download dependencies
         run: go mod download
